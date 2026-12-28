@@ -26,6 +26,10 @@ On Linux, Proton has to load the runtime's DLLs instead of its own. Add this to 
 WINEDLLOVERRIDES="d3d11,dxgi,d3d9=n,b" %command%
 ```
 
+If the computer has a second graphics card without ray tracing, the runtime may pick that one and hang at the start. Put `DXVK_FILTER_DEVICE_NAME=NVIDIA`, or part of your card's name, in front of the line above.
+
+The first start compiles the runtime's shaders behind a wait screen, which can take a few minutes.
+
 To uninstall, delete `d3d11.dll`, `dxgi.dll` and `d3d9.dll` from the game folder, and `Magnus.dll` from `Data/SKSE/Plugins`.
 
 ## Settings
