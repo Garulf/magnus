@@ -22,3 +22,10 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+      - id: readwright-check
+        name: README matches its template
+        entry: readwright check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
