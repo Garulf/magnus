@@ -1,0 +1,448 @@
+#include "remix/runtime.h"
+
+#include "core/hash.h"
+#include "log.h"
+#include "remix/texture_format.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstddef>
+#include <format>
+#include <utility>
+
+namespace magnus
+{
+	static_assert(sizeof(SceneVertex) == sizeof(remixapi_HardcodedVertex));
+	static_assert(offsetof(SceneVertex, normal) == offsetof(remixapi_HardcodedVertex, normal));
+	static_assert(offsetof(SceneVertex, texcoord) == offsetof(remixapi_HardcodedVertex, texcoord));
+	static_assert(offsetof(SceneVertex, color) == offsetof(remixapi_HardcodedVertex, color));
+	static_assert(sizeof(Affine) == sizeof(remixapi_Transform));
+
+	namespace
+	{
+		constexpr remixapi_Float3D kUntextured{ 0.5f, 0.5f, 0.5f };
+
+		constexpr float kVerticalFovMin = 1.0f;
+		constexpr float kVerticalFovMax = 170.0f;
+
+		constexpr std::uint8_t kWrapClamp = 0;
+		constexpr std::uint8_t kWrapRepeat = 1;
+		constexpr std::uint8_t kFilterLinear = 1;
+
+		// Texture stage arguments and operations, in the runtime's own numbering.
+		constexpr std::uint32_t kArgumentNone = 0;
+		constexpr std::uint32_t kArgumentTexture = 1;
+		constexpr std::uint32_t kArgumentVertexColor = 2;
+		constexpr std::uint32_t kSelectFirstArgument = 1;
+		constexpr std::uint32_t kModulate = 3;
+		constexpr std::uint32_t kWriteAllChannels = 0xF;
+
+		remixapi_Float3D ToFloat3D(Vec3 v)
+		{
+			return { v.x, v.y, v.z };
+		}
+
+		remixapi_Transform ToTransform(const Affine& affine)
+		{
+			return std::bit_cast<remixapi_Transform>(affine);
+		}
+
+		bool Succeeded(remixapi_ErrorCode code)
+		{
+			return code == REMIXAPI_ERROR_CODE_SUCCESS;
+		}
+
+		template <class Function>
+		bool Resolve(HMODULE module, const char* name, Function& function)
+		{
+			function = reinterpret_cast<Function>(GetProcAddress(module, name));
+			if (!function)
+				log::error("the Remix runtime has no {}", name);
+			return function != nullptr;
+		}
+
+		remixapi_InstanceInfoBlendEXT DescribeBlend(const InstanceLook& look)
+		{
+			remixapi_InstanceInfoBlendEXT blend{};
+			blend.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_BLEND_EXT;
+			blend.alphaTestEnabled = look.alpha.test;
+			blend.alphaTestReferenceValue = look.alpha.threshold;
+			blend.alphaTestCompareOp = look.alpha.compare;
+			blend.alphaBlendEnabled = look.alpha.blend;
+			blend.srcColorBlendFactor = blend.srcAlphaBlendFactor = look.alpha.source;
+			blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = look.alpha.destination;
+			blend.textureColorArg1Source = kArgumentTexture;
+			blend.textureColorArg2Source = look.vertexColors ? kArgumentVertexColor : kArgumentNone;
+			blend.textureColorOperation = kModulate;
+			blend.textureAlphaArg1Source = kArgumentTexture;
+			blend.textureAlphaArg2Source = kArgumentNone;
+			blend.textureAlphaOperation = kSelectFirstArgument;
+			blend.tFactor = 0xFFFFFFFFu;
+			blend.writeMask = kWriteAllChannels;
+			return blend;
+		}
+
+		remixapi_InstanceInfo DescribeInstance(const Mesh& mesh, const Affine& transform, const InstanceLook& look, void* next)
+		{
+			remixapi_InstanceInfo info{};
+			info.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+			info.pNext = next;
+			info.categoryFlags = look.categories;
+			info.mesh = mesh.Handle();
+			info.transform = ToTransform(transform);
+			info.doubleSided = look.doubleSided;
+			return info;
+		}
+
+		struct SphereLight
+		{
+			SphereLight(std::uint64_t hash, Vec3 position, const SphereEmitter& emitter)
+			{
+				sphere.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_SPHERE_EXT;
+				sphere.position = ToFloat3D(position);
+				sphere.radius = emitter.radius;
+				sphere.volumetricRadianceScale = 1.0f;
+				info.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;
+				info.pNext = &sphere;
+				info.hash = hash;
+				info.radiance = ToFloat3D(emitter.radiance);
+				// The runtime puts other lights to sleep once they were updated a number of times.
+				info.isDynamic = true;
+			}
+			SphereLight(const SphereLight&) = delete;
+			SphereLight& operator=(const SphereLight&) = delete;
+
+			remixapi_LightInfoSphereEXT sphere{};
+			remixapi_LightInfo          info{};
+		};
+	}
+
+	Texture::Texture(Runtime& runtime, remixapi_TextureHandle handle, std::uint64_t hash, Microsoft::WRL::ComPtr<ID3D11Texture2D> source,
+		Microsoft::WRL::ComPtr<ID3D11Texture2D> imported) :
+		runtime_(runtime), handle_(handle), hash_(hash), path_(std::format(L"0x{:016X}", hash)), source_(std::move(source)), imported_(std::move(imported))
+	{}
+
+	Texture::~Texture()
+	{
+		runtime_.api_.DestroyTexture(handle_);
+	}
+
+	std::uint64_t MaterialDescription::Hash() const
+	{
+		std::uint64_t hash = kHashSeed;
+		for (const auto* texture : { &albedo, &normal, &emissive })
+			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
+		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u));
+	}
+
+	Material::Material(Runtime& runtime, remixapi_MaterialHandle handle, MaterialDescription description) :
+		runtime_(runtime), handle_(handle), description_(std::move(description))
+	{}
+
+	Material::~Material()
+	{
+		runtime_.api_.DestroyMaterial(handle_);
+	}
+
+	Mesh::Mesh(Runtime& runtime, remixapi_MeshHandle handle, std::vector<MaterialRef> materials) :
+		runtime_(runtime), handle_(handle), materials_(std::move(materials))
+	{}
+
+	Mesh::~Mesh()
+	{
+		runtime_.api_.DestroyMesh(handle_);
+	}
+
+	bool Runtime::Exports::Resolve(HMODULE module)
+	{
+		return magnus::Resolve(module, "remixapi_RegisterD3D11Device", registerDevice) &&
+		       magnus::Resolve(module, "remixapi_RenderD3D11", render) &&
+		       magnus::Resolve(module, "remixapi_PrepareD3D11TextureEx", prepareTexture) &&
+		       magnus::Resolve(module, "remixapi_ImportD3D11TextureEx", importTexture) &&
+		       magnus::Resolve(module, "remixapi_ReleaseD3D11Texture", releaseTexture) &&
+		       magnus::Resolve(module, "remixapi_CreateRetainedInstance", createRetained) &&
+		       magnus::Resolve(module, "remixapi_UpdateRetainedInstances", updateRetained) &&
+		       magnus::Resolve(module, "remixapi_DestroyRetainedInstances", destroyRetained) &&
+		       magnus::Resolve(module, "remixapi_DrawRetainedInstances", drawRetained);
+	}
+
+	std::unique_ptr<Runtime> Runtime::Attach(ID3D11Device* device)
+	{
+		remixapi_Interface api{};
+		HMODULE            module = nullptr;
+		std::uint64_t      version = 0;
+		const auto         status = remixapi_lib_loadRemixDllAndInitializeMinVersion(
+			L"d3d9.dll", REMIXAPI_VERSION_BASELINE, &api, &module, &version);
+		if (!Succeeded(status)) {
+			log::error("the Remix runtime (d3d9.dll) did not load, error {}", static_cast<int>(status));
+			return nullptr;
+		}
+
+		Exports exports{};
+		if (!exports.Resolve(module) || !api.UpdateLightDefinition || !api.SetGameValue) {
+			log::error("this Remix runtime is too old, Magnus needs one with a D3D11 host mode");
+			return nullptr;
+		}
+		if (const auto registered = exports.registerDevice(device); !Succeeded(registered)) {
+			log::error("the runtime refused the game's D3D11 device, error {}. Is its d3d11.dll beside SkyrimSE.exe?",
+				static_cast<int>(registered));
+			return nullptr;
+		}
+		log::info("attached to the Remix runtime, API {}.{}", REMIXAPI_VERSION_GET_MAJOR(version), REMIXAPI_VERSION_GET_MINOR(version));
+		return std::unique_ptr<Runtime>(new Runtime(api, exports, device));
+	}
+
+	Runtime::Runtime(remixapi_Interface api, Exports exports, ID3D11Device* device) :
+		api_(api), exports_(exports), device_(device)
+	{}
+
+	Microsoft::WRL::ComPtr<ID3D11Texture2D> Runtime::CopyForImport(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& description)
+	{
+		D3D11_TEXTURE2D_DESC copy = description;
+		copy.Usage = D3D11_USAGE_DEFAULT;
+		copy.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+		copy.CPUAccessFlags = 0;
+		copy.MiscFlags = 0;
+
+		Microsoft::WRL::ComPtr<ID3D11Texture2D> target;
+		if (FAILED(device_->CreateTexture2D(&copy, nullptr, &target)))
+			return nullptr;
+		Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+		device_->GetImmediateContext(&context);
+		context->CopyResource(target.Get(), source);
+		return target;
+	}
+
+	TextureRef Runtime::ImportTexture(ID3D11Texture2D* source, std::uint64_t hash, TextureUse use, std::uint32_t maxSize)
+	{
+		D3D11_TEXTURE2D_DESC description;
+		source->GetDesc(&description);
+		const auto import = ChooseImportFormat(description.Format, use);
+		if (import.format == DXGI_FORMAT_UNKNOWN || description.ArraySize != 1 || description.SampleDesc.Count != 1)
+			return nullptr;
+
+		Microsoft::WRL::ComPtr<ID3D11Texture2D> image = source;
+		const bool shaderOnly = description.BindFlags == D3D11_BIND_SHADER_RESOURCE && description.MiscFlags == 0 &&
+		                        description.CPUAccessFlags == 0 && description.Usage != D3D11_USAGE_STAGING;
+		if (!shaderOnly)
+			image = CopyForImport(source, description);
+		if (!image)
+			return nullptr;
+
+		remixapi_D3D11TextureToken token = nullptr;
+		if (!Succeeded(exports_.prepareTexture(image.Get(), import.format, maxSize, &token)) || !token)
+			return nullptr;
+		remixapi_TextureHandle handle = nullptr;
+		const auto             imported = exports_.importTexture(token, hash, import.encoding, &handle);
+		exports_.releaseTexture(token);
+		if (!Succeeded(imported) || !handle)
+			return nullptr;
+		return std::make_shared<Texture>(*this, handle, hash, source, std::move(image));
+	}
+
+	MaterialRef Runtime::CreateMaterial(MaterialDescription description)
+	{
+		remixapi_MaterialInfoOpaqueEXT opaque{};
+		opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
+		opaque.roughnessTexture = L"";
+		opaque.metallicTexture = L"";
+		opaque.heightTexture = L"";
+		opaque.albedoConstant = kUntextured;
+		opaque.opacityConstant = 1.0f;
+		opaque.roughnessConstant = description.roughness;
+		opaque.useDrawCallAlphaState = true;
+
+		const auto pathOf = [](const TextureRef& texture) { return texture ? texture->Path() : L""; };
+
+		remixapi_MaterialInfo info{};
+		info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
+		info.pNext = &opaque;
+		info.hash = description.Hash();
+		info.albedoTexture = pathOf(description.albedo);
+		info.normalTexture = pathOf(description.normal);
+		info.tangentTexture = L"";
+		info.emissiveTexture = pathOf(description.emissive);
+		info.emissiveIntensity = description.emissiveIntensity;
+		info.spriteSheetRow = 1;
+		info.spriteSheetCol = 1;
+		info.filterMode = kFilterLinear;
+		info.wrapModeU = description.clampU ? kWrapClamp : kWrapRepeat;
+		info.wrapModeV = description.clampV ? kWrapClamp : kWrapRepeat;
+
+		remixapi_MaterialHandle handle = nullptr;
+		if (!Succeeded(api_.CreateMaterial(&info, &handle)) || !handle)
+			return nullptr;
+		return std::make_shared<Material>(*this, handle, std::move(description));
+	}
+
+	remixapi_ErrorCode Runtime::SubmitMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces,
+		MeshUpdate update, remixapi_MeshHandle& handle)
+	{
+		std::vector<remixapi_MeshInfoSurfaceTriangles> triangles;
+		triangles.reserve(surfaces.size());
+		for (const auto& surface : surfaces) {
+			auto& out = triangles.emplace_back();
+			out.vertices_values = reinterpret_cast<const remixapi_HardcodedVertex*>(mesh.vertices.data());
+			out.vertices_count = mesh.vertices.size();
+			out.indices_values = surface.indices.data();
+			out.indices_count = surface.indices.size();
+			out.material = surface.material ? surface.material->Handle() : nullptr;
+			if (mesh.Skinned()) {
+				out.skinning_hasvalue = true;
+				out.skinning_value.bonesPerVertex = kBonesPerVertex;
+				out.skinning_value.blendWeights_values = mesh.boneWeights.data();
+				out.skinning_value.blendWeights_count = static_cast<std::uint32_t>(mesh.boneWeights.size());
+				out.skinning_value.blendIndices_values = mesh.boneIndices.data();
+				out.skinning_value.blendIndices_count = static_cast<std::uint32_t>(mesh.boneIndices.size());
+			}
+		}
+
+		remixapi_MeshInfoRefreshGeometryEXT refresh{};
+		refresh.sType = REMIXAPI_STRUCT_TYPE_MESH_INFO_REFRESH_GEOMETRY_EXT;
+
+		remixapi_MeshInfo info{};
+		info.sType = REMIXAPI_STRUCT_TYPE_MESH_INFO;
+		info.pNext = update == MeshUpdate::kRefresh ? &refresh : nullptr;
+		info.hash = hash;
+		info.surfaces_values = triangles.data();
+		info.surfaces_count = static_cast<std::uint32_t>(triangles.size());
+		return api_.CreateMesh(&info, &handle);
+	}
+
+	MeshRef Runtime::CreateMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces)
+	{
+		remixapi_MeshHandle handle = nullptr;
+		if (const auto status = SubmitMesh(hash, mesh, surfaces, MeshUpdate::kCreate, handle); !Succeeded(status) || !handle) {
+			log::debug("a mesh of {} vertices was refused, error {}", mesh.vertices.size(), static_cast<int>(status));
+			return nullptr;
+		}
+		std::vector<MaterialRef> materials;
+		for (const auto& surface : surfaces)
+			materials.push_back(surface.material);
+		return std::make_shared<Mesh>(*this, handle, std::move(materials));
+	}
+
+	bool Runtime::RefreshMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces)
+	{
+		remixapi_MeshHandle handle = nullptr;
+		return Succeeded(SubmitMesh(hash, mesh, surfaces, MeshUpdate::kRefresh, handle));
+	}
+
+	Runtime::RetainedHandle Runtime::CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	{
+		auto           blend = DescribeBlend(look);
+		const auto     info = DescribeInstance(mesh, transform, look, &blend);
+		RetainedHandle handle = 0;
+		return Succeeded(exports_.createRetained(&info, &handle)) ? handle : 0;
+	}
+
+	void Runtime::DestroyRetained(RetainedHandle handle)
+	{
+		std::erase_if(retainedUpdates_, [handle](const auto& update) { return update.handle == handle; });
+		exports_.destroyRetained(&handle, 1);
+	}
+
+	void Runtime::MoveRetained(RetainedHandle handle, const Affine& transform)
+	{
+		retainedUpdates_.push_back({ handle, ToTransform(transform), REMIXAPI_RETAINED_UPDATE_TRANSFORM, true });
+	}
+
+	void Runtime::ShowRetained(RetainedHandle handle, bool visible)
+	{
+		retainedUpdates_.push_back({ handle, {}, REMIXAPI_RETAINED_UPDATE_VISIBILITY, visible });
+	}
+
+	void Runtime::FlushRetainedUpdates()
+	{
+		if (!retainedUpdates_.empty())
+			exports_.updateRetained(retainedUpdates_.data(), static_cast<std::uint32_t>(retainedUpdates_.size()));
+		retainedUpdates_.clear();
+	}
+
+	void Runtime::DrawRetained(Vec3 tracedOrigin)
+	{
+		FlushRetainedUpdates();
+		const float origin[3]{ tracedOrigin.x, tracedOrigin.y, tracedOrigin.z };
+		exports_.drawRetained(origin);
+	}
+
+	void Runtime::SetCamera(const Camera& camera)
+	{
+		remixapi_CameraInfoParameterizedEXT lens{};
+		lens.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO_PARAMETERIZED_EXT;
+		lens.position = ToFloat3D(camera.position);
+		lens.forward = ToFloat3D(camera.forward);
+		lens.up = ToFloat3D(camera.up);
+		lens.right = ToFloat3D(camera.right);
+		lens.fovYInDegrees = std::clamp(camera.verticalFov, kVerticalFovMin, kVerticalFovMax);
+		lens.aspect = camera.aspect;
+		lens.nearPlane = camera.nearPlane;
+		lens.farPlane = camera.farPlane;
+
+		remixapi_CameraInfo info{};
+		info.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO;
+		info.pNext = &lens;
+		info.type = REMIXAPI_CAMERA_TYPE_WORLD;
+		api_.SetupCamera(&info);
+	}
+
+	void Runtime::DrawSkinned(const Mesh& mesh, std::span<const Affine> bones, const Affine& transform, const InstanceLook& look)
+	{
+		auto blend = DescribeBlend(look);
+
+		remixapi_InstanceInfoBoneTransformsEXT pose{};
+		pose.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_BONE_TRANSFORMS_EXT;
+		pose.pNext = &blend;
+		pose.boneTransforms_values = reinterpret_cast<const remixapi_Transform*>(bones.data());
+		pose.boneTransforms_count = static_cast<std::uint32_t>(bones.size());
+
+		const auto info = DescribeInstance(mesh, transform, look, &pose);
+		api_.DrawInstance(&info);
+	}
+
+	remixapi_LightHandle Runtime::CreateLight(std::uint64_t hash, Vec3 position, const SphereEmitter& emitter)
+	{
+		const SphereLight    light(hash, position, emitter);
+		remixapi_LightHandle handle = nullptr;
+		return Succeeded(api_.CreateLight(&light.info, &handle)) ? handle : nullptr;
+	}
+
+	void Runtime::UpdateLight(remixapi_LightHandle handle, std::uint64_t hash, Vec3 position, const SphereEmitter& emitter)
+	{
+		const SphereLight light(hash, position, emitter);
+		api_.UpdateLightDefinition(handle, &light.info);
+	}
+
+	void Runtime::DrawLight(remixapi_LightHandle light)
+	{
+		api_.DrawLightInstance(light);
+	}
+
+	void Runtime::DestroyLight(remixapi_LightHandle light)
+	{
+		api_.DestroyLight(light);
+	}
+
+	void Runtime::SetOption(const char* key, const char* value)
+	{
+		api_.SetConfigVariable(key, value);
+	}
+
+	void Runtime::SetOption(const char* key, float value)
+	{
+		SetOption(key, std::format("{:.4f}", value).c_str());
+	}
+
+	void Runtime::SetGameValue(const char* key, const char* value)
+	{
+		api_.SetGameValue(key, value);
+	}
+
+	bool Runtime::Render(ID3D11Texture2D* target, bool trace)
+	{
+		return Succeeded(exports_.render(target, trace));
+	}
+}

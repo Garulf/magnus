@@ -1,0 +1,136 @@
+#include "renderer.h"
+
+#include "log.h"
+#include "scene/game.h"
+
+#include <utility>
+
+namespace magnus
+{
+	namespace
+	{
+		bool AnyMenuOpen(std::initializer_list<std::string_view> names)
+		{
+			auto* ui = RE::UI::GetSingleton();
+			return ui && std::ranges::any_of(names, [ui](std::string_view name) { return ui->IsMenuOpen(name); });
+		}
+
+		bool Loading()
+		{
+			return AnyMenuOpen({ RE::LoadingMenu::MENU_NAME, RE::MainMenu::MENU_NAME });
+		}
+
+		// These draw their own scene over the world.
+		bool WorldCovered()
+		{
+			return AnyMenuOpen({ RE::MapMenu::MENU_NAME, RE::StatsMenu::MENU_NAME, RE::LockpickingMenu::MENU_NAME });
+		}
+
+		RE::NiCamera* WorldCamera()
+		{
+			const auto* player = RE::PlayerCharacter::GetSingleton();
+			return player && player->GetParentCell() && game::WorldScene() ? RE::Main::WorldRootCamera() : nullptr;
+		}
+
+		Microsoft::WRL::ComPtr<ID3D11Texture2D> BackBuffer()
+		{
+			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
+			const auto*                             renderer = RE::BSGraphics::Renderer::GetSingleton();
+			auto* swapChain = renderer ? reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
+			if (swapChain)
+				swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer));
+			return buffer;
+		}
+
+		// A game camera looks along its first axis, with the second up and the third to the right.
+		Camera Describe(RE::NiCamera& source, Vec3 origin)
+		{
+			const auto  world = game::ToGameTransform(source.world);
+			const auto& frustum = source.GetRuntimeData2().viewFrustum;
+			const float height = frustum.fTop - frustum.fBottom;
+
+			Camera camera;
+			camera.position = ToTraced(world.translation - origin);
+			camera.forward = ToTraced(world.Column(0));
+			camera.up = ToTraced(world.Column(1));
+			camera.right = ToTraced(world.Column(2));
+			camera.verticalFov = VerticalFovDegrees(frustum.fTop, frustum.fBottom);
+			camera.aspect = height > 0.0f ? (frustum.fRight - frustum.fLeft) / height : 1.0f;
+			camera.nearPlane = frustum.fNear;
+			camera.farPlane = frustum.fFar;
+			return camera;
+		}
+	}
+
+	Renderer::Session::Session(std::unique_ptr<Runtime> attached, const Settings& settings) :
+		runtime(std::move(attached)), shapes(*runtime, settings), lights(*runtime, settings), sky(*runtime, settings)
+	{}
+
+	Renderer::Renderer(const Settings& settings) :
+		settings_(settings)
+	{}
+
+	bool Renderer::Start()
+	{
+		if (attempted_)
+			return session_ != nullptr;
+		auto* device = reinterpret_cast<ID3D11Device*>(RE::BSGraphics::Renderer::GetDevice());
+		if (!device)
+			return false;
+
+		attempted_ = true;
+		if (auto runtime = Runtime::Attach(device))
+			session_ = std::make_unique<Session>(std::move(runtime), settings_);
+		else
+			log::error("path tracing is off for this session, the game keeps its own renderer");
+		return session_ != nullptr;
+	}
+
+	void Renderer::LogFirstFrame(const Camera& camera)
+	{
+		if (std::exchange(loggedFirstFrame_, true))
+			return;
+		log::info("first traced frame: {} shapes, camera forward ({:.2f}, {:.2f}, {:.2f}), up ({:.2f}, {:.2f}, {:.2f}), field of view {:.1f}, aspect {:.2f}",
+			session_->shapes.Count(), camera.forward.x, camera.forward.y, camera.forward.z,
+			camera.up.x, camera.up.y, camera.up.z, camera.verticalFov, camera.aspect);
+	}
+
+	void Renderer::SubmitScene(RE::NiCamera& source)
+	{
+		auto&       session = *session_;
+		auto&       scene = *game::WorldScene();
+		auto* const player = RE::PlayerCharacter::GetSingleton();
+		const Vec3  origin = session.origin.Follow(game::ToVec3(source.world.translate));
+
+		session.sky.Update();
+		// The first-person arms are drawn with a camera of their own.
+		session.shapes.Update(scene, player->Get3D(true));
+
+		session.runtime->DrawRetained(ToTraced(origin));
+		const auto camera = Describe(source, origin);
+		session.runtime->SetCamera(camera);
+		session.shapes.DrawSkinned(origin);
+		session.lights.Draw(scene, origin);
+		LogFirstFrame(camera);
+	}
+
+	void Renderer::OnInterfaceDraw()
+	{
+		if (!Start())
+			return;
+		const auto target = BackBuffer();
+		if (!target)
+			return;
+
+		if (Loading()) {
+			session_->shapes.Clear();
+			session_->lights.Clear();
+		}
+		auto*      camera = Loading() || WorldCovered() ? nullptr : WorldCamera();
+		const bool trace = camera != nullptr;
+		if (trace)
+			SubmitScene(*camera);
+		if (!session_->runtime->Render(target.Get(), trace) && !std::exchange(loggedFailure_, true))
+			log::warn("the runtime could not render into the game's back buffer");
+	}
+}

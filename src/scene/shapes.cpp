@@ -1,0 +1,444 @@
+#include "scene/shapes.h"
+
+#include "core/hash.h"
+#include "log.h"
+#include "scene/game.h"
+
+#include <algorithm>
+#include <span>
+
+namespace magnus
+{
+	namespace
+	{
+		using Flag = RE::BSShaderProperty::EShaderPropertyFlag;
+		using ShapeType = RE::BSGeometry::Type;
+
+		constexpr std::uint64_t kForgetAfterFrames = 300;
+		constexpr std::uint64_t kSweepEveryFrames = 60;
+
+		RE::BSLightingShaderProperty* LightingPropertyOf(RE::BSTriShape& shape)
+		{
+			static const REL::Relocation<const RE::NiRTTI*> lighting{ RE::NiRTTI_BSLightingShaderProperty };
+			auto* property = shape.GetGeometryRuntimeData().shaderProperty.get();
+			return property && property->GetRTTI() == lighting.get() ? static_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
+		}
+
+		const RE::BSLightingShaderMaterialBase* MaterialOf(const RE::BSLightingShaderProperty& property)
+		{
+			return static_cast<const RE::BSLightingShaderMaterialBase*>(property.material);
+		}
+
+		bool HasPlainTriangles(RE::BSTriShape& shape)
+		{
+			switch (shape.GetType().get()) {
+			case ShapeType::kTriShape:
+			case ShapeType::kDynamicTriShape:
+			case ShapeType::kMeshLODTriShape:
+			case ShapeType::kSubIndexTriShape:
+			case ShapeType::kMultiIndexTriShape:
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		bool IsDistantLod(const RE::BSLightingShaderProperty& property)
+		{
+			return property.flags.any(Flag::kLODLandscape, Flag::kLODObjects) ||
+			       property.material->GetFeature() == RE::BSShaderMaterial::Feature::kLODObjectsHD;
+		}
+
+		const RE::NiSkinInstance* SkinOf(RE::BSTriShape& shape)
+		{
+			auto*      skin = shape.GetGeometryRuntimeData().skinInstance.get();
+			const bool usable = skin && skin->skinData && skin->boneWorldTransforms && skin->skinPartition &&
+			                    skin->skinPartition->numPartitions > 0;
+			return usable ? skin : nullptr;
+		}
+
+		// Armour hides the body parts below it by turning off partitions of the skin.
+		bool PartitionVisible(const RE::NiSkinInstance& skin, std::uint32_t index)
+		{
+			static const REL::Relocation<const RE::NiRTTI*> dismember{ RE::NiRTTI_BSDismemberSkinInstance };
+			if (skin.GetRTTI() != dismember.get())
+				return true;
+			const auto& parts = static_cast<const RE::BSDismemberSkinInstance&>(skin).GetRuntimeData();
+			return !parts.partitions || index >= static_cast<std::uint32_t>(parts.numPartitions) || parts.partitions[index].visible;
+		}
+
+		struct ShapeSource
+		{
+			const std::byte*                            vertices{ nullptr };
+			std::size_t                                 vertexCount{ 0 };
+			std::uint64_t                               descriptor{ 0 };
+			std::vector<std::span<const std::uint16_t>> triangles;
+		};
+
+		std::uint64_t DescriptorOf(const RE::BSGraphics::VertexDesc& layout)
+		{
+			return std::bit_cast<std::uint64_t>(layout);
+		}
+
+		ShapeSource RigidSource(RE::BSTriShape& shape)
+		{
+			const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
+			if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
+				return {};
+			const auto& counts = shape.GetTrishapeRuntimeData();
+			return { reinterpret_cast<const std::byte*>(buffers->rawVertexData), counts.vertexCount, DescriptorOf(buffers->vertexDesc),
+				{ { buffers->rawIndexData, std::size_t{ counts.triangleCount } * 3 } } };
+		}
+
+		ShapeSource SkinnedSource(const RE::NiSkinInstance& skin)
+		{
+			const auto& partitions = *skin.skinPartition;
+			const auto* first = partitions.partitions[0].buffData;
+			if (!first || !first->rawVertexData)
+				return {};
+
+			// The partitions share one vertex buffer and differ in their triangles.
+			ShapeSource source{ reinterpret_cast<const std::byte*>(first->rawVertexData), partitions.vertexCount, DescriptorOf(first->vertexDesc), {} };
+			for (std::uint32_t i = 0; i < partitions.numPartitions; ++i) {
+				const auto& partition = partitions.partitions[i];
+				if (partition.buffData && partition.buffData->rawIndexData && PartitionVisible(skin, i))
+					source.triangles.emplace_back(partition.buffData->rawIndexData, std::size_t{ partition.triangles } * 3);
+			}
+			return source;
+		}
+
+		class LockedPositions
+		{
+		public:
+			explicit LockedPositions(RE::BSDynamicTriShape& shape) :
+				data_(shape.GetDynamicTrishapeRuntimeData())
+			{
+				data_.lock.Lock();
+			}
+			~LockedPositions() { data_.lock.Unlock(); }
+			LockedPositions(const LockedPositions&) = delete;
+			LockedPositions& operator=(const LockedPositions&) = delete;
+
+			std::span<const float> Values() const
+			{
+				if (!data_.dynamicData)
+					return {};
+				return { static_cast<const float*>(data_.dynamicData), data_.dataSize / sizeof(float) };
+			}
+
+		private:
+			RE::BSDynamicTriShape::DYNAMIC_TRISHAPE_RUNTIME_DATA& data_;
+		};
+
+		// Changes whenever the game gives the shape other geometry, textures or render state.
+		std::uint64_t IdentityOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property)
+		{
+			const auto&   geometry = shape.GetGeometryRuntimeData();
+			std::uint64_t hash = kHashSeed;
+			const auto    mix = [&hash](const auto* pointer) { hash = MixHash(hash, reinterpret_cast<std::uintptr_t>(pointer)); };
+
+			if (const auto* skin = SkinOf(shape)) {
+				mix(skin);
+				mix(skin->skinPartition.get());
+				for (std::uint32_t i = 0; i < skin->skinPartition->numPartitions; ++i)
+					hash = MixHash(hash, PartitionVisible(*skin, i));
+			} else if (geometry.rendererData) {
+				mix(geometry.rendererData->vertexBuffer);
+				mix(geometry.rendererData->indexBuffer);
+			}
+
+			const auto& material = *MaterialOf(property);
+			mix(game::TextureOf(material.diffuseTexture.get()));
+			mix(game::TextureOf(material.normalTexture.get()));
+			if (IsTerrain(material)) {
+				for (const auto& layer : static_cast<const RE::BSLightingShaderMaterialLandscape&>(material).landscapeDiffuseTexture)
+					mix(game::TextureOf(layer.get()));
+			}
+			if (const auto* alpha = geometry.alphaProperty.get())
+				hash = MixHash(hash, alpha->alphaFlags | static_cast<std::uint64_t>(alpha->alphaThreshold) << 16);
+			return MixHash(hash, property.flags.underlying());
+		}
+
+		InstanceLook LookOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property, bool vertexColors)
+		{
+			InstanceLook look;
+			if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
+				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
+			look.doubleSided = property.flags.any(Flag::kTwoSided);
+			look.vertexColors = vertexColors;
+			if (property.flags.any(Flag::kDynamicDecal))
+				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC;
+			else if (property.flags.any(Flag::kDecal))
+				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC;
+			return look;
+		}
+
+		std::uint64_t ContentHash(const DecodedMesh& mesh, std::span<const Surface> surfaces)
+		{
+			std::uint64_t hash = HashBytes(mesh.vertices.data(), mesh.vertices.size() * sizeof(SceneVertex));
+			for (const auto& surface : surfaces) {
+				hash = HashBytes(surface.indices.data(), surface.indices.size() * sizeof(std::uint32_t), hash);
+				hash = MixHash(hash, reinterpret_cast<std::uintptr_t>(surface.material ? surface.material->Handle() : nullptr));
+			}
+			return hash;
+		}
+	}
+
+	ShapeTracker::ShapeTracker(Runtime& runtime, const Settings& settings) :
+		runtime_(runtime), settings_(settings), materials_(runtime, settings)
+	{}
+
+	ShapeTracker::~ShapeTracker()
+	{
+		Clear();
+	}
+
+	void ShapeTracker::Clear()
+	{
+		for (auto& [shape, entry] : shapes_)
+			Release(entry);
+		shapes_.clear();
+		skinnedNow_.clear();
+		meshes_.clear();
+		materials_.ForgetUnused();
+	}
+
+	void ShapeTracker::Update(RE::NiAVObject& root, const RE::NiAVObject* excluded)
+	{
+		++frame_;
+		skinnedNow_.clear();
+		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
+		Visit(root, excluded);
+		HideAndForget();
+	}
+
+	bool ShapeTracker::BudgetLeft() const
+	{
+		return Clock::now() < deadline_;
+	}
+
+	void ShapeTracker::Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded)
+	{
+		if (&object == excluded || game::IsHidden(object))
+			return;
+		if (auto* shape = object.AsTriShape()) {
+			if (auto* property = LightingPropertyOf(*shape))
+				Track(*shape, *property);
+			return;
+		}
+		auto* node = object.AsNode();
+		if (!node)
+			return;
+		auto& children = node->GetChildren();
+		if (const auto* choice = node->AsSwitchNode()) {
+			const auto index = static_cast<std::uint32_t>(choice->GetSwitchRuntimeData().index);
+			if (index < children.size() && children[static_cast<std::uint16_t>(index)])
+				Visit(*children[static_cast<std::uint16_t>(index)], excluded);
+			return;
+		}
+		for (const auto& child : children) {
+			if (child)
+				Visit(*child, excluded);
+		}
+	}
+
+	void ShapeTracker::Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property)
+	{
+		if (!property.material || !HasPlainTriangles(shape) || property.flags.any(Flag::kRefraction))
+			return;
+		const bool skinned = SkinOf(shape) != nullptr;
+		const bool terrain = IsTerrain(*property.material);
+		if (skinned ? !settings_.skinned : terrain ? !settings_.terrain : !settings_.distantLod && IsDistantLod(property))
+			return;
+
+		const auto identity = IdentityOf(shape, property);
+		auto       found = shapes_.find(&shape);
+		if (found == shapes_.end() || found->second.identity != identity) {
+			if (!BudgetLeft()) {
+				if (found != shapes_.end())
+					found->second.lastSeen = frame_;
+				return;
+			}
+			if (found == shapes_.end()) {
+				found = shapes_.try_emplace(&shape).first;
+				found->second.shape.reset(&shape);
+			}
+			Release(found->second);
+			found->second.identity = identity;
+			found->second.skinned = skinned;
+			Build(found->second, property);
+		}
+
+		auto& entry = found->second;
+		entry.lastSeen = frame_;
+		if (!entry.mesh)
+			return;
+		if (entry.skinned)
+			skinnedNow_.push_back(&entry);
+		else
+			Place(entry);
+	}
+
+	std::vector<Surface> ShapeTracker::SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
+		std::vector<std::uint32_t> indices)
+	{
+		const auto&          material = *MaterialOf(property);
+		std::vector<Surface> surfaces;
+		if (IsTerrain(material) && !mesh.terrainWeights.empty()) {
+			const auto& terrain = static_cast<const RE::BSLightingShaderMaterialLandscape&>(material);
+			auto        layers = SplitByDominantLayer(indices, mesh.terrainWeights);
+			for (std::size_t layer = 0; layer < layers.size(); ++layer) {
+				if (!layers[layer].empty())
+					surfaces.push_back({ std::move(layers[layer]), materials_.ForTerrainLayer(terrain, layer) });
+			}
+		} else {
+			surfaces.push_back({ std::move(indices), materials_.For(property, material) });
+		}
+		return surfaces;
+	}
+
+	MeshRef ShapeTracker::ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces)
+	{
+		auto& entry = meshes_[hash];
+		if (auto shared = entry.lock())
+			return shared;
+		auto created = runtime_.CreateMesh(hash, mesh, surfaces);
+		entry = created;
+		return created;
+	}
+
+	void ShapeTracker::Build(Entry& entry, RE::BSLightingShaderProperty& property)
+	{
+		auto&       shape = *entry.shape;
+		const auto* skin = entry.skinned ? SkinOf(shape) : nullptr;
+		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape);
+
+		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
+		DecodeOptions options{ .vertexColors = vertexColors };
+
+		DecodedMesh   mesh;
+		std::uint64_t positionsHash = 0;
+		auto*         dynamic = shape.AsDynamicTriShape();
+		if (dynamic) {
+			const LockedPositions positions(*dynamic);
+			options.separatePositions = positions.Values();
+			positionsHash = HashBytes(options.separatePositions.data(), options.separatePositions.size_bytes());
+			mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, options);
+		} else {
+			mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, options);
+		}
+
+		std::vector<std::uint32_t> indices;
+		for (const auto triangles : source.triangles)
+			AppendTriangles(triangles, mesh.vertices.size(), indices);
+		if (indices.empty())
+			return;
+		FillMissingNormals(mesh.vertices, indices);
+
+		auto surfaces = SplitSurfaces(property, mesh, std::move(indices));
+		entry.look = LookOf(shape, property, vertexColors);
+		if (!entry.skinned && !dynamic) {
+			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
+			return;
+		}
+
+		// Each character deforms its own copy, so these meshes are never shared.
+		const auto hash = MixHash(ContentHash(mesh, surfaces), nextUniqueMesh_++);
+		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
+		if (dynamic && entry.mesh)
+			entry.face = std::make_unique<LiveFace>(std::move(mesh), std::move(surfaces), hash, positionsHash);
+	}
+
+	void ShapeTracker::Release(Entry& entry)
+	{
+		if (entry.retained)
+			runtime_.DestroyRetained(entry.retained);
+		entry.retained = 0;
+		entry.visible = false;
+		entry.face.reset();
+		entry.mesh.reset();
+	}
+
+	void ShapeTracker::Place(Entry& entry)
+	{
+		RefreshFace(entry);
+		const auto transform = ToTraced(game::ToGameTransform(entry.shape->world));
+		if (!entry.retained) {
+			entry.retained = runtime_.CreateRetained(*entry.mesh, transform, entry.look);
+			entry.transform = transform;
+			entry.visible = true;
+			return;
+		}
+		if (entry.transform != transform) {
+			runtime_.MoveRetained(entry.retained, transform);
+			entry.transform = transform;
+		}
+		if (!entry.visible) {
+			runtime_.ShowRetained(entry.retained, true);
+			entry.visible = true;
+		}
+	}
+
+	void ShapeTracker::RefreshFace(Entry& entry)
+	{
+		auto* dynamic = entry.face ? entry.shape->AsDynamicTriShape() : nullptr;
+		if (!dynamic)
+			return;
+		auto& face = *entry.face;
+
+		const LockedPositions locked(*dynamic);
+		const auto            positions = locked.Values();
+		const auto            hash = HashBytes(positions.data(), positions.size_bytes());
+		if (hash == face.positionsHash || positions.size() < face.mesh.vertices.size() * 4)
+			return;
+
+		for (std::size_t i = 0; i < face.mesh.vertices.size(); ++i)
+			std::copy_n(positions.data() + i * 4, 3, face.mesh.vertices[i].position);
+		face.positionsHash = hash;
+		runtime_.RefreshMesh(face.meshHash, face.mesh, face.surfaces);
+	}
+
+	void ShapeTracker::DrawSkinned(Vec3 origin)
+	{
+		for (auto* entry : skinnedNow_) {
+			const auto* skin = SkinOf(*entry->shape);
+			if (!skin)
+				continue;
+			RefreshFace(*entry);
+
+			const auto count = std::min<std::uint32_t>(skin->skinData->GetBoneCount(), REMIXAPI_INSTANCE_INFO_MAX_BONES_COUNT);
+			pose_.assign(count, Affine{});
+			for (std::uint32_t i = 0; i < count; ++i) {
+				const auto* world = skin->boneWorldTransforms[i];
+				if (!world)
+					continue;
+				auto bone = game::ToGameTransform(*world);
+				bone.translation = bone.translation - origin;
+				pose_[i] = ToAffine(bone * game::ToGameTransform(skin->skinData->GetBoneDataSkinToBone(i)));
+			}
+			runtime_.DrawSkinned(*entry->mesh, pose_, TracedAxes(), entry->look);
+		}
+	}
+
+	void ShapeTracker::HideAndForget()
+	{
+		const bool sweep = frame_ % kSweepEveryFrames == 0;
+		for (auto it = shapes_.begin(); it != shapes_.end();) {
+			auto& entry = it->second;
+			if (entry.lastSeen != frame_ && entry.visible) {
+				runtime_.ShowRetained(entry.retained, false);
+				entry.visible = false;
+			}
+			if (sweep && frame_ - entry.lastSeen > kForgetAfterFrames) {
+				Release(entry);
+				it = shapes_.erase(it);
+			} else {
+				++it;
+			}
+		}
+		if (sweep) {
+			std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.expired(); });
+			materials_.ForgetUnused();
+		}
+	}
+}

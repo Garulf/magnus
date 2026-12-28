@@ -1,0 +1,81 @@
+{% extends "base.md.j2" %}
+
+{% block header %}
+<img src="assets/icon.svg" width="64" height="64" alt="">
+
+# {{ project.name }}
+
+{{ project.tagline }}
+
+Magnus is an SKSE plugin that hands Skyrim's scene to RTX Remix every frame and shows the path traced picture in place of the game's own. Skyrim's flat ambient light is not part of it: shadows are lit by the sky, by lamps and fires, and by light bouncing off walls.
+
+It is a port of [Fallout 4 RTX](https://github.com/Kim2091/Fallout-4-RTX) by Kim2091.
+
+> [!WARNING]
+> This is an early version that has not been run in the game yet. The parts that need no game are tested; everything that reads Skyrim's memory or talks to the runtime is not.
+{% endblock %}
+
+{% block install %}
+## Install
+
+You need Skyrim Special Edition, [SKSE64](https://skse.silverlock.org/), [Address Library](https://www.nexusmods.com/skyrimspecialedition/mods/32444), and a graphics card with hardware ray tracing. Skyrim VR is not supported. ENB and Community Shaders replace the same parts of the renderer, so turn them off.
+
+1. Build the plugin (see below), then run `scripts/package.py`. It downloads the RTX Remix runtime (650 MB) from a Fallout 4 RTX release and leaves out the Fallout 4 files.
+2. Copy the contents of `dist/Magnus` into the folder that holds `SkyrimSE.exe`.
+3. Start the game through SKSE.
+
+On Linux, Proton has to load the runtime's DLLs instead of its own. Add this to the launch options:
+
+```sh
+WINEDLLOVERRIDES="d3d11,dxgi,d3d9=n,b" %command%
+```
+
+To uninstall, delete `d3d11.dll`, `dxgi.dll` and `d3d9.dll` from the game folder, and `Magnus.dll` from `Data/SKSE/Plugins`.
+{% endblock %}
+
+{% block usage %}
+## Settings
+
+`Data/SKSE/Plugins/Magnus.ini` holds the plugin's settings, each with a comment. `ZeroRasterAmbient` also turns ambient light off in Skyrim's own renderer, and works without the runtime.
+
+`rtx.conf` holds the runtime's settings. Alt+X opens its menu in the game.
+
+If the picture is still Skyrim's own, look in `Documents/My Games/Skyrim Special Edition/SKSE/Magnus.log`.
+{% endblock %}
+
+{% block extra %}
+## What is traced
+
+| Part of the scene | State |
+|---|---|
+| Buildings, clutter, trees, armour | diffuse and normal maps, cutouts, blending, glow |
+| Characters and creatures | skinned on the graphics card, faces follow speech |
+| Ground | one texture per triangle, no blending between them |
+| Lamps, fires, spells | as spheres; spotlights shine in every direction |
+| Sun, sky, weather | the runtime's sky, moved by the game's clock |
+| Interface | drawn by the game on top |
+| Water, grass, smoke, magic effects, distant land, first-person arms | missing |
+
+Skyrim still draws its own picture underneath, which costs speed.
+
+## Build
+
+The plugin builds on Linux with clang-cl. You need CMake 3.25, Ninja, LLVM 22, and the Windows SDK as [xwin](https://github.com/Jake-Shadle/xwin) unpacks it.
+
+```sh
+cmake -S . -B build/plugin -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/clang-cl-cross.cmake \
+  -DXWIN_DIR=/path/to/xwin -DLLVM_BIN_DIR=/path/to/llvm/bin
+cmake --build build/plugin
+```
+
+To save compiling CommonLib, unpack the `clangcl-cmake` bundle of its [v22.6.0 release](https://github.com/alandtse/CommonLibVR/releases/tag/v22.6.0) and pass `-DCOMMONLIB_PREBUILT_DIR=/path/to/bundle`.
+
+`scripts/test.sh` runs the tests. They need a C++ compiler for Linux and [uv](https://docs.astral.sh/uv/), but no Windows SDK.
+{% endblock %}
+
+{% block license %}
+## License
+
+GPL-3.0 with an [additional permission](LICENSE-EXCEPTION.md) to combine it with Skyrim, SKSE and the RTX Remix runtime. The libraries it uses are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+{% endblock %}

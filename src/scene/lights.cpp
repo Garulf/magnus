@@ -1,0 +1,91 @@
+#include "scene/lights.h"
+
+#include "core/hash.h"
+#include "scene/game.h"
+
+namespace magnus
+{
+	namespace
+	{
+		constexpr std::uint64_t kLightHashSeed = 0x4D41474E5553ull;
+
+		bool Differs(const SphereEmitter& a, const SphereEmitter& b)
+		{
+			return a.radius != b.radius || a.radiance != b.radiance;
+		}
+
+		GameLight Describe(const RE::BSLight& light)
+		{
+			const auto& data = light.light->GetLightRuntimeData();
+			return { game::ToVec3(data.diffuse), data.fade * light.lodDimmer, data.radius.x };
+		}
+	}
+
+	LightTracker::LightTracker(Runtime& runtime, const Settings& settings) :
+		runtime_(runtime), settings_(settings)
+	{}
+
+	LightTracker::~LightTracker()
+	{
+		Clear();
+	}
+
+	void LightTracker::Clear()
+	{
+		for (const auto& [light, entry] : lights_) {
+			if (entry.handle)
+				runtime_.DestroyLight(entry.handle);
+		}
+		lights_.clear();
+	}
+
+	void LightTracker::Track(const RE::BSLight& light, Vec3 origin)
+	{
+		if (!light.light || !light.pointLight || light.ambientLight || game::IsHidden(*light.light))
+			return;
+		const auto emitter = MatchSphere(Describe(light), settings_.lightIntensity);
+		if (!emitter)
+			return;
+
+		const Vec3 position = ToTraced(game::ToVec3(light.light->world.translate) - origin);
+		auto&      entry = lights_[light.light.get()];
+		if (entry.lastSeen == frame_)
+			return;
+
+		const auto hash = MixHash(kLightHashSeed, reinterpret_cast<std::uintptr_t>(light.light.get()));
+		if (!entry.handle) {
+			entry.light = light.light;
+			entry.handle = runtime_.CreateLight(hash, position, *emitter);
+		} else if (entry.position != position || Differs(entry.emitter, *emitter)) {
+			runtime_.UpdateLight(entry.handle, hash, position, *emitter);
+		}
+		entry.position = position;
+		entry.emitter = *emitter;
+		entry.lastSeen = frame_;
+		if (entry.handle)
+			runtime_.DrawLight(entry.handle);
+	}
+
+	void LightTracker::Draw(RE::ShadowSceneNode& scene, Vec3 origin)
+	{
+		++frame_;
+		if (settings_.lights) {
+			const auto& data = scene.GetRuntimeData();
+			for (const auto& light : data.activeLights) {
+				if (light)
+					Track(*light, origin);
+			}
+			for (const auto& light : data.activeShadowLights) {
+				if (light)
+					Track(*light, origin);
+			}
+		}
+		std::erase_if(lights_, [this](const auto& item) {
+			if (item.second.lastSeen == frame_)
+				return false;
+			if (item.second.handle)
+				runtime_.DestroyLight(item.second.handle);
+			return true;
+		});
+	}
+}
