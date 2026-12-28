@@ -1,0 +1,147 @@
+#include "core/mesh_decode.h"
+
+#include <cstring>
+#include <doctest/doctest.h>
+#include <limits>
+
+using namespace magnus;
+
+namespace
+{
+	// Builds one vertex the way Skyrim lays it out, together with its descriptor.
+	struct PackedVertex
+	{
+		std::vector<std::byte> bytes;
+		std::uint64_t          descriptor{ 0 };
+
+		template <class T>
+		PackedVertex& Attribute(unsigned index, std::initializer_list<T> values)
+		{
+			if (index)
+				descriptor |= static_cast<std::uint64_t>(bytes.size() / 4) << (4 * index + 4);
+			descriptor |= std::uint64_t{ 1 } << (44 + index);
+			const auto start = bytes.size();
+			bytes.resize(start + values.size() * sizeof(T));
+			std::memcpy(bytes.data() + start, std::data(values), values.size() * sizeof(T));
+			descriptor = (descriptor & ~std::uint64_t{ 0xF }) | bytes.size() / 4;
+			return *this;
+		}
+	};
+
+	constexpr std::uint16_t kHalfOne = 0x3C00;
+	constexpr std::uint16_t kHalfHalf = 0x3800;
+
+	PackedVertex TypicalVertex()
+	{
+		PackedVertex vertex;
+		vertex.Attribute<float>(0, { 1.0f, 2.0f, 3.0f, 0.0f })
+			.Attribute<std::uint16_t>(1, { kHalfHalf, kHalfOne })
+			.Attribute<std::uint8_t>(3, { 255, 128, 128, 0 })
+			.Attribute<std::uint8_t>(4, { 0, 0, 0, 0 })
+			.Attribute<std::uint8_t>(5, { 0x11, 0x22, 0x33, 0x44 });
+		return vertex;
+	}
+}
+
+TEST_CASE("half floats widen exactly")
+{
+	CHECK(HalfToFloat(kHalfOne) == 1.0f);
+	CHECK(HalfToFloat(0xC000) == -2.0f);
+	CHECK(HalfToFloat(0x0001) == 0x1p-24f);
+	CHECK(HalfToFloat(0x7BFF) == 65504.0f);
+	CHECK(HalfToFloat(0x7C00) == std::numeric_limits<float>::infinity());
+}
+
+TEST_CASE("a static vertex decodes to position, UV, normal and colour")
+{
+	const auto packed = TypicalVertex();
+	const auto mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor);
+	REQUIRE(mesh.vertices.size() == 1);
+	const auto& vertex = mesh.vertices[0];
+	CHECK(vertex.position[0] == 1.0f);
+	CHECK(vertex.position[2] == 3.0f);
+	CHECK(vertex.texcoord[0] == 0.5f);
+	CHECK(vertex.texcoord[1] == 1.0f);
+	CHECK(vertex.normal[0] == doctest::Approx(1.0f).epsilon(1e-3));
+	CHECK(vertex.color == 0x44112233u);
+	CHECK_FALSE(mesh.Skinned());
+}
+
+TEST_CASE("vertex colours can be turned off")
+{
+	const auto packed = TypicalVertex();
+	const auto mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor, { .vertexColors = false });
+	CHECK(mesh.vertices[0].color == 0xFFFFFFFFu);
+}
+
+TEST_CASE("bone weights are normalized and never empty")
+{
+	PackedVertex packed;
+	packed.Attribute<float>(0, { 0, 0, 0, 0 }).Attribute<std::uint16_t>(6, { kHalfOne, kHalfOne, 0, 0 });
+	packed.bytes.insert(packed.bytes.end(), { std::byte{ 7 }, std::byte{ 200 }, std::byte{ 0 }, std::byte{ 0 } });
+	packed.descriptor = (packed.descriptor & ~std::uint64_t{ 0xF }) | packed.bytes.size() / 4;
+
+	auto mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor);
+	REQUIRE(mesh.Skinned());
+	CHECK(mesh.boneWeights == std::vector<float>{ 0.5f, 0.5f, 0.0f, 0.0f });
+	CHECK(mesh.boneIndices == std::vector<std::uint32_t>{ 7, 200, 0, 0 });
+
+	std::memset(packed.bytes.data() + 16, 0, 8);
+	mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor);
+	CHECK(mesh.boneWeights == std::vector<float>{ 1.0f, 0.0f, 0.0f, 0.0f });
+}
+
+TEST_CASE("face shapes take their positions from the separate stream")
+{
+	PackedVertex packed;
+	packed.Attribute<std::uint16_t>(1, { 0, 0 });
+	const float positions[]{ 4.0f, 5.0f, 6.0f, 1.0f };
+	const auto  mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor, { .separatePositions = positions });
+	REQUIRE(mesh.vertices.size() == 1);
+	CHECK(mesh.vertices[0].position[1] == 5.0f);
+
+	CHECK(DecodeVertices(packed.bytes.data(), 1, packed.descriptor).vertices.empty());
+	CHECK(DecodeVertices(packed.bytes.data(), 2, packed.descriptor, { .separatePositions = positions }).vertices.empty());
+}
+
+TEST_CASE("a descriptor that points outside the vertex is refused")
+{
+	auto packed = TypicalVertex();
+	packed.descriptor = (packed.descriptor & ~std::uint64_t{ 0xF }) | 5;
+	CHECK(DecodeVertices(packed.bytes.data(), 1, packed.descriptor).vertices.empty());
+}
+
+TEST_CASE("triangles are flipped, and broken ones are dropped")
+{
+	const std::uint16_t        source[]{ 0, 1, 2, 0, 0, 1, 1, 2, 9 };
+	std::vector<std::uint32_t> indices;
+	AppendTriangles(source, 3, indices);
+	CHECK(indices == std::vector<std::uint32_t>{ 0, 2, 1 });
+}
+
+TEST_CASE("missing normals point out of the game's front faces")
+{
+	std::vector<SceneVertex> vertices(3);
+	vertices[1].position[0] = 1.0f;
+	vertices[2].position[1] = 1.0f;
+	const std::uint16_t        counterClockwise[]{ 0, 1, 2 };
+	std::vector<std::uint32_t> indices;
+	AppendTriangles(counterClockwise, 3, indices);
+	FillMissingNormals(vertices, indices);
+	CHECK(vertices[0].normal[2] == 1.0f);
+
+	vertices[0].normal[2] = 0.0f;
+	vertices[0].normal[0] = 1.0f;
+	FillMissingNormals(vertices, indices);
+	CHECK(vertices[0].normal[0] == 1.0f);
+}
+
+TEST_CASE("terrain triangles go to the layer that covers most of them")
+{
+	const std::uint32_t  indices[]{ 0, 1, 2, 1, 2, 3 };
+	const TerrainWeights weights[]{ { 255 }, { 200, 55 }, { 0, 255 }, { 0, 0, 0, 0, 0, 255 } };
+	const auto           layers = SplitByDominantLayer(indices, weights);
+	CHECK(layers[0] == std::vector<std::uint32_t>{ 0, 1, 2 });
+	CHECK(layers[1] == std::vector<std::uint32_t>{ 1, 2, 3 });
+	CHECK(layers[5].empty());
+}

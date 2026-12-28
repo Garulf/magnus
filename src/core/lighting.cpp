@@ -1,0 +1,71 @@
+#include "core/lighting.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace magnus
+{
+	namespace
+	{
+		constexpr float kDegrees = 180.0f / std::numbers::pi_v<float>;
+
+		// Radiance of a white light at fade 1, tuned in Fallout 4 RTX for the runtime's exposure.
+		constexpr float kBaseRadiance = 0.1138f;
+		constexpr float kMatchFraction = 0.5f;
+		constexpr float kEmitterFraction = 0.025f;
+		constexpr float kMinEmitterRadius = 0.5f;
+		constexpr float kDisplayGamma = 2.2f;
+
+		// Skyrim lights in display space, the path tracer in linear light.
+		float ToLinear(float channel)
+		{
+			return std::pow(std::max(channel, 0.0f), kDisplayGamma);
+		}
+	}
+
+	std::optional<SphereEmitter> MatchSphere(const GameLight& light, float intensity)
+	{
+		const Vec3  linear{ ToLinear(light.color.x), ToLinear(light.color.y), ToLinear(light.color.z) };
+		const float brightest = std::max({ linear.x, linear.y, linear.z });
+		const float strength = light.fade * intensity;
+		if (!std::isfinite(strength) || !std::isfinite(light.radius) || !std::isfinite(brightest))
+			return std::nullopt;
+		if (strength <= 0.0f || light.radius <= 0.0f || brightest <= 0.0f)
+			return std::nullopt;
+
+		const float radius = std::max(light.radius * kEmitterFraction, kMinEmitterRadius);
+		const float falloff = 1.0f - kMatchFraction * kMatchFraction;
+		const float distanceRatio = kMatchFraction * light.radius / radius;
+		const float scale = kBaseRadiance * strength * falloff * falloff * distanceRatio * distanceRatio;
+		return SphereEmitter{ radius, linear * scale };
+	}
+
+	SunAngles SunAnglesFrom(Vec3 toSun, float rotationOffsetDegrees)
+	{
+		float rotation = std::fmod(std::atan2(toSun.y, toSun.x) * kDegrees - rotationOffsetDegrees, 360.0f);
+		if (rotation < 0.0f)
+			rotation += 360.0f;
+		return { std::atan2(toSun.z, std::hypot(toSun.x, toSun.y)) * kDegrees, rotation };
+	}
+
+	Vec3 DirectionToSun(Vec3 gameSun, const DayTimes& times)
+	{
+		constexpr float kHours = 24.0f;
+		constexpr Vec3  kZenith{ 0, 0, 1 };
+
+		const bool day = times.hour > times.sunrise && times.hour < times.sunset;
+		if (day)
+			return Normalize(gameSun, kZenith);
+
+		const float night = kHours - (times.sunset - times.sunrise);
+		const float sinceSunset = std::fmod(times.hour - times.sunset + kHours, kHours);
+		const float angle = std::numbers::pi_v<float> * (night > 0.0f ? std::clamp(sinceSunset / night, 0.0f, 1.0f) : 0.0f);
+		return Normalize({ -std::cos(angle), 0.0f, -std::sin(angle) }, kZenith);
+	}
+
+	float VerticalFovDegrees(float frustumTop, float frustumBottom)
+	{
+		return (std::atan(frustumTop) - std::atan(frustumBottom)) * kDegrees;
+	}
+}

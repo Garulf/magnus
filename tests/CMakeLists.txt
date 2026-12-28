@@ -1,0 +1,19 @@
+include(FetchContent)
+FetchContent_Declare(doctest
+	URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
+	URL_HASH SHA256=73381c7aa4dee704bd935609668cf41880ea7f19fa0504a200e13b74999c2d70
+	DOWNLOAD_EXTRACT_TIMESTAMP OFF
+	SOURCE_SUBDIR headers-only)
+FetchContent_MakeAvailable(doctest)
+
+add_executable(magnus_tests
+	main.cpp
+	alpha_state_test.cpp
+	geometry_test.cpp
+	hash_test.cpp
+	lighting_test.cpp
+	mesh_decode_test.cpp
+	settings_test.cpp)
+target_include_directories(magnus_tests PRIVATE "${doctest_SOURCE_DIR}")
+target_link_libraries(magnus_tests PRIVATE magnus_core)
+add_test(NAME magnus_tests COMMAND magnus_tests)

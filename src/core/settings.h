@@ -1,0 +1,31 @@
+#pragma once
+
+#include <string_view>
+
+namespace magnus
+{
+	struct Settings
+	{
+		bool  enabled{ true };
+		bool  verboseLog{ false };
+		bool  zeroRasterAmbient{ true };
+
+		bool  skinned{ true };
+		bool  terrain{ true };
+		bool  distantLod{ false };
+		float meshBudgetMs{ 4.0f };
+
+		bool  vertexColors{ true };
+		float roughness{ 0.8f };
+		int   maxTextureSize{ 2048 };
+
+		bool  lights{ true };
+		float lightIntensity{ 1.0f };
+
+		float sunRotationOffset{ 0.0f };
+		bool  closedInteriorsDark{ true };
+	};
+
+	// Reads "key = value" lines under [sections]. Unknown keys and unreadable values keep their defaults.
+	Settings ParseSettings(std::string_view text);
+}

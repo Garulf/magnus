@@ -1,0 +1,38 @@
+#include "core/settings.h"
+
+#include <doctest/doctest.h>
+
+using namespace magnus;
+
+TEST_CASE("an empty file gives the defaults")
+{
+	const auto settings = ParseSettings("");
+	CHECK(settings.enabled);
+	CHECK(settings.zeroRasterAmbient);
+	CHECK(settings.lightIntensity == 1.0f);
+}
+
+TEST_CASE("values are read by section, whatever their case or spacing")
+{
+	const auto settings = ParseSettings(
+		"[General]\r\nEnabled = off ; comment\r\n"
+		"[ LIGHTS ]\nintensity=2.5\n"
+		"[Materials]\nMaxTextureSize = 1024");
+	CHECK_FALSE(settings.enabled);
+	CHECK(settings.lightIntensity == 2.5f);
+	CHECK(settings.maxTextureSize == 1024);
+}
+
+TEST_CASE("a key in the wrong section or with a broken value changes nothing")
+{
+	const auto settings = ParseSettings("[Sky]\nEnabled=0\n[Lights]\nEnabled=maybe\nIntensity=1.5x\n=3\n[Scene\n");
+	CHECK(settings.enabled);
+	CHECK(settings.lights);
+	CHECK(settings.lightIntensity == 1.0f);
+}
+
+TEST_CASE("numbers are held to their range")
+{
+	CHECK(ParseSettings("[Materials]\nRoughness=7").roughness == 1.0f);
+	CHECK(ParseSettings("[Lights]\nIntensity=nan").lightIntensity == 1.0f);
+}

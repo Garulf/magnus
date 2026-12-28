@@ -1,0 +1,19 @@
+# Applied by scripts/package.py to the rtx.conf that comes with the runtime.
+# "key = value" sets an option, "key =" removes it.
+
+# Fallout 4's color grade and screen effects.
+rtx.tonemap.gradePreset =
+rtx.tonemap.gameGrade = False
+rtx.postfx.external.effectEnabledStates =
+rtx.postfx.external.runGameDrivenWithPostFxOff =
+
+# Skyrim has no rain wetness or plant wind from the plugin yet.
+rtx.wetness.enable = False
+rtx.windDeform.enable = False
+rtx.rasterParticles.enable = False
+
+# The plugin picks the weather preset itself.
+rtx.weather.followGame = False
+
+# Never add a light the game does not have.
+rtx.fallbackLightMode = 0
