@@ -12,10 +12,12 @@
 #include <Windows.h>
 
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace magnus;
@@ -26,6 +28,10 @@ namespace
 	constexpr UINT kWidth = 960;
 	constexpr UINT kHeight = 540;
 	constexpr int  kFramesPerScene = 150;
+
+	// On its first start the runtime compiles its shaders for minutes and shows a black picture meanwhile.
+	constexpr auto  kWarmUpLimit = std::chrono::minutes(5);
+	constexpr float kVisible = 1.0f;
 
 	// Far from the world's origin, where a missing render origin would show as jitter or an empty picture.
 	constexpr Vec3 kPlace{ 100'000.0f, -50'000.0f, 3'000.0f };
@@ -249,8 +255,7 @@ namespace
 			view.nearPlane = 5.0f;
 			view.farPlane = 100'000.0f;
 
-			float brightness = 0.0f;
-			for (int frame = 0; frame < kFramesPerScene; ++frame) {
+			const auto drawFrame = [&] {
 				MSG message;
 				while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
 					DispatchMessageW(&message);
@@ -268,13 +273,22 @@ namespace
 				}
 				if (light)
 					runtime_.DrawLight(light);
-				const bool rendered = runtime_.Render(window_.BackBuffer().Get(), true);
-				if (!rendered && frame == 0)
+				if (!runtime_.Render(window_.BackBuffer().Get(), true) && !std::exchange(renderFailed_, true))
 					spdlog::error("{}: render FAILED", name);
-				if (frame + 1 == kFramesPerScene)
-					brightness = window_.Save(name + ".bmp");
-				window_.swapChain->Present(0, 0);
-			}
+			};
+			const auto drawAndPresent = [&](int frames) {
+				for (int i = 0; i < frames; ++i) {
+					drawFrame();
+					window_.swapChain->Present(0, 0);
+				}
+			};
+
+			if (!warm_)
+				WarmUp(name, drawFrame);
+			drawAndPresent(kFramesPerScene);
+			drawFrame();
+			const float brightness = window_.Save(name + ".bmp");
+			window_.swapChain->Present(0, 0);
 			if (light)
 				runtime_.DestroyLight(light);
 			spdlog::info("{}: mean brightness {:.2f}", name, brightness);
@@ -282,6 +296,22 @@ namespace
 		}
 
 	private:
+		template <class DrawFrame>
+		void WarmUp(const std::string& name, const DrawFrame& drawFrame)
+		{
+			const auto start = std::chrono::steady_clock::now();
+			while (!warm_ && std::chrono::steady_clock::now() - start < kWarmUpLimit) {
+				for (int i = 0; i < 60; ++i) {
+					drawFrame();
+					if (i == 0)
+						warm_ = window_.Save(name + "_warm_up.bmp") > kVisible;
+					window_.swapChain->Present(0, 0);
+				}
+			}
+			spdlog::info("warm-up: {} after {} s", warm_ ? "picture" : "still black",
+				std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start).count());
+		}
+
 		MeshRef Create(const Box& box)
 		{
 			const Surface surface{ box.indices, material_ };
@@ -299,6 +329,8 @@ namespace
 		MeshRef                              bent_;
 		std::array<GameTransform, 2>         bones_;
 		std::uint64_t                        created_{ 0 };
+		bool                                 warm_{ false };
+		bool                                 renderFailed_{ false };
 	};
 
 	void SetSun(Runtime& runtime, Vec3 toSun)
