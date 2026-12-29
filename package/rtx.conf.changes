@@ -17,3 +17,6 @@ rtx.weather.followGame = False
 
 # Never add a light the game does not have.
 rtx.fallbackLightMode = 0
+
+# Skyrim's nights are lighter than Fallout 4's, for which the runtime darkens the picture by 3 stops.
+rtx.autoExposure.halo.compensationNightStops = 0
