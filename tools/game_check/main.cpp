@@ -1,6 +1,7 @@
 // Drives the game through a fixed tour without anybody at the keyboard, saves pictures, video and frame times, then quits.
 // For testing only and never part of the package. It loads no save and writes none.
 // MAGNUS_CHECK_NAME names the pictures, so that a run with path tracing off can sit beside one with it on.
+// MAGNUS_CHECK_TRACED=1 waits for the runtime's shaders first: until they are compiled it keeps the game's own picture.
 
 #include <SKSE/SKSE.h>
 
@@ -30,6 +31,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -48,7 +50,8 @@ namespace
 	constexpr auto  kLoadLimit = 180s;
 	constexpr auto  kShaderLimit = 420s;
 	constexpr auto  kProbeInterval = 5s;
-	constexpr float kVisible = 2.0f;
+	constexpr auto  kRuntimeLog = L"rtx-remix/logs/remix-dxvk.log";
+	constexpr auto  kShadersReady = "[ShaderPrewarm] startup prewarm finished";
 
 	struct Stop
 	{
@@ -68,6 +71,17 @@ namespace
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
 		{ "inn", "coc WhiterunBanneredMare", { "set gamehour to 12" }, 15s, false, 15s },
 	};
+
+	bool ShadersReady()
+	{
+		std::ifstream file(std::filesystem::path(kRuntimeLog), std::ios::binary);
+		std::string   line;
+		while (std::getline(file, line)) {
+			if (line.contains(kShadersReady))
+				return true;
+		}
+		return false;
+	}
 
 	void RunCommand(std::string command)
 	{
@@ -100,8 +114,8 @@ namespace
 	class Tour
 	{
 	public:
-		Tour(std::filesystem::path folder, std::string prefix) :
-			folder_(std::move(folder)), prefix_(std::move(prefix))
+		Tour(std::filesystem::path folder, std::string prefix, bool traced) :
+			folder_(std::move(folder)), prefix_(std::move(prefix)), ready_(!traced)
 		{}
 
 		void OnPresent(IDXGISwapChain* swapChain)
@@ -118,7 +132,7 @@ namespace
 				WaitForWorld(swapChain);
 				break;
 			case Phase::kShaders:
-				WaitForPicture(swapChain);
+				WaitForShaders(swapChain);
 				break;
 			case Phase::kSettle:
 				if (Elapsed() >= kTour[stop_].settle)
@@ -209,7 +223,7 @@ namespace
 		{
 			if (InWorld() && RE::PlayerCharacter::GetSingleton()->GetParentCell() != travelledFrom_) {
 				spdlog::info("arrived after {:.0f} s", std::chrono::duration<float>(Elapsed()).count());
-				if (visible_)
+				if (ready_)
 					Settle();
 				else
 					Enter(Phase::kShaders);
@@ -218,20 +232,18 @@ namespace
 			}
 		}
 
-		// On its first start the runtime compiles its shaders for minutes and shows a black picture meanwhile.
-		void WaitForPicture(IDXGISwapChain* swapChain)
+		void WaitForShaders(IDXGISwapChain* swapChain)
 		{
 			CloseMessageBox();
 			if (Clock::now() - lastProbe_ < kProbeInterval)
 				return;
 			lastProbe_ = Clock::now();
-			const float brightness = Save(swapChain, "warm_up");
-			visible_ = brightness > kVisible;
-			if (visible_ || Elapsed() > kShaderLimit) {
-				spdlog::info("{} after {:.0f} s, brightness {:.1f}", visible_ ? "picture" : "still black",
-					std::chrono::duration<float>(Elapsed()).count(), brightness);
-				visible_ = true;
+			ready_ = ShadersReady();
+			if (ready_) {
+				spdlog::info("shaders ready after {:.0f} s", std::chrono::duration<float>(Elapsed()).count());
 				Settle();
+			} else if (Elapsed() > kShaderLimit) {
+				GiveUp(swapChain, "the runtime did not finish its shaders");
 			}
 		}
 
@@ -324,7 +336,7 @@ namespace
 		const RE::TESObjectCELL* travelledFrom_{ nullptr };
 		float                   firstHeading_{ 0.0f };
 		std::unique_ptr<magnus::tools::Recorder> recorder_;
-		bool                    visible_{ false };
+		bool                    ready_;
 	};
 
 	Tour*      tour = nullptr;
@@ -353,6 +365,13 @@ namespace
 			MH_CreateHook(target, reinterpret_cast<void*>(&OnPresent), reinterpret_cast<void**>(&originalPresent)) != MH_OK ||
 			MH_EnableHook(target) != MH_OK)
 			Quit("the present call could not be hooked");
+	}
+
+	bool RunIsTraced()
+	{
+		char       text[8]{};
+		const auto length = GetEnvironmentVariableA("MAGNUS_CHECK_TRACED", text, sizeof(text));
+		return length == 1 && text[0] == '1';
 	}
 
 	std::string RunName()
@@ -392,6 +411,6 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
 	spdlog::set_default_logger(std::make_shared<spdlog::logger>("check",
 		std::make_shared<spdlog::sinks::basic_file_sink_mt>((folder / (name + ".log")).string(), true)));
 	spdlog::flush_on(spdlog::level::info);
-	tour = new Tour(folder, name);
+	tour = new Tour(folder, name, RunIsTraced());
 	return SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 }
