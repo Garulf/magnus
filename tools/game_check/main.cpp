@@ -86,7 +86,7 @@ namespace
 	void RunCommand(std::string command)
 	{
 		spdlog::info("console: {}", command);
-		SKSE::GetTaskInterface()->AddTask([command = std::move(command)] { RE::Console::ExecuteCommand(command.c_str()); });
+		SKSE::GetTaskInterface()->AddUITask([command = std::move(command)] { RE::Console::ExecuteCommand(command.c_str()); });
 	}
 
 	bool MenuOpen(std::string_view name)
