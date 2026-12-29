@@ -29,6 +29,7 @@ namespace magnus
 		float scale{ 1.0f };
 
 		Vec3 Apply(Vec3 point) const;
+		Vec3 ApplyInverse(Vec3 point) const;
 		Vec3 Column(int index) const;
 	};
 

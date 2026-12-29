@@ -9,6 +9,7 @@ FetchContent_MakeAvailable(doctest)
 add_executable(magnus_tests
 	main.cpp
 	alpha_state_test.cpp
+	effect_test.cpp
 	geometry_test.cpp
 	hash_test.cpp
 	lighting_test.cpp

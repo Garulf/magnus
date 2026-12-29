@@ -1,5 +1,6 @@
 #include "remix/runtime.h"
 
+#include "core/color.h"
 #include "core/hash.h"
 #include "log.h"
 #include "remix/texture_format.h"
@@ -145,6 +146,7 @@ namespace magnus
 			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
 		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u));
@@ -266,6 +268,13 @@ namespace magnus
 		opaque.opacityConstant = 1.0f;
 		opaque.roughnessConstant = description.roughness;
 		opaque.useDrawCallAlphaState = true;
+
+		const float                              litTint = ToDisplay(description.litShare);
+		remixapi_MaterialInfoOpaqueAlbedoTintEXT lit{};
+		lit.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_ALBEDO_TINT_EXT;
+		lit.albedoTint = { litTint, litTint, litTint };
+		if (description.litShare < 1.0f)
+			opaque.pNext = &lit;
 
 		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};
 		waves.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_ANIMATED_NORMAL_EXT;

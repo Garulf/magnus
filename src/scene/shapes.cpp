@@ -214,6 +214,40 @@ namespace magnus
 			return HashBytes(&shape.world.translate, sizeof(shape.world.translate), hash);
 		}
 
+		std::uint64_t IdentityOfEffect(RE::BSTriShape& shape, const EffectSource& effect)
+		{
+			std::uint64_t hash = effect.Identity();
+			if (const auto* buffers = BuffersOf(shape)) {
+				hash = MixHash(hash, reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
+				hash = MixHash(hash, reinterpret_cast<std::uintptr_t>(buffers->indexBuffer));
+			}
+			const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get();
+			return alpha ? MixHash(hash, alpha->alphaFlags) : hash;
+		}
+
+		float MeanRed(std::span<const SceneVertex> vertices)
+		{
+			float sum = 0.0f;
+			for (const auto& vertex : vertices)
+				sum += static_cast<float>(vertex.color >> 16 & 0xFF) / 255.0f;
+			return vertices.empty() ? 1.0f : sum / static_cast<float>(vertices.size());
+		}
+
+		remixapi_InstanceCategoryFlags DecalCategoryOf(const RE::BSShaderProperty& property)
+		{
+			if (property.flags.any(Flag::kDynamicDecal))
+				return REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC;
+			return property.flags.any(Flag::kDecal) ? REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC : 0;
+		}
+
+		// Light passes through particles, so a flame does not shade the room from the fire's own light.
+		remixapi_InstanceCategoryFlags CategoryOfEffect(const EffectSource& effect, const RE::BSShaderProperty& property)
+		{
+			constexpr float kMostlyLit = 0.5f;
+			const auto      decal = DecalCategoryOf(property);
+			return decal || effect.LitShare() >= kMostlyLit ? decal : REMIXAPI_INSTANCE_CATEGORY_BIT_PARTICLE;
+		}
+
 		InstanceLook LookOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property, bool vertexColors)
 		{
 			InstanceLook look;
@@ -222,10 +256,7 @@ namespace magnus
 			look.doubleSided = property.flags.any(Flag::kTwoSided);
 			look.vertexColors = vertexColors;
 			look.vertexAlpha = vertexColors && UsesVertexAlpha(property);
-			if (property.flags.any(Flag::kDynamicDecal))
-				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC;
-			else if (property.flags.any(Flag::kDecal))
-				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC;
+			look.categories = DecalCategoryOf(property);
 			return look;
 		}
 
@@ -260,9 +291,10 @@ namespace magnus
 		materials_.ForgetUnused();
 	}
 
-	void ShapeTracker::Update(RE::NiAVObject& root, const RE::NiAVObject* excluded)
+	void ShapeTracker::Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye)
 	{
 		++frame_;
+		eye_ = eye;
 		skinnedNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
 		Visit(root, excluded);
@@ -288,6 +320,8 @@ namespace magnus
 				Track(*shape, *property);
 			else if (const auto* water = WaterPropertyOf(*shape))
 				TrackWater(*shape, *water);
+			else if (const auto* effect = EffectPropertyOf(*shape))
+				TrackEffect(*shape, *effect);
 			else
 				Report(*shape, "no lighting shader");
 			return;
@@ -348,6 +382,25 @@ namespace magnus
 		}
 		if (auto* entry = Refresh(shape, IdentityOfWater(shape, property), false, [&](Entry& stale) { BuildWater(stale, property); })) {
 			Report(shape, "none, the water is shown");
+			Place(*entry);
+		}
+	}
+
+	void ShapeTracker::TrackEffect(RE::BSTriShape& shape, const RE::BSEffectShaderProperty& property)
+	{
+		const EffectSource effect(property);
+		if (!settings_.effects || !HasPlainTriangles(shape) || SkinOf(shape) || effect.Has(Flag::kRefraction)) {
+			Report(shape, "effect, turned off or unsupported");
+			return;
+		}
+		const char* name = shape.name.c_str();
+		if (OnlyFakesLight(name ? name : "", game::NameOf(effect.Picture()), effect.Has(Flag::kFalloff), effect.Has(Flag::kSoftEffect))) {
+			Report(shape, "effect, it only fakes light");
+			return;
+		}
+		if (auto* entry = Refresh(shape, IdentityOfEffect(shape, effect), false, [&](Entry& stale) { BuildEffect(stale, effect); })) {
+			Report(shape, "none, the effect is shown");
+			Animate(*entry, effect);
 			Place(*entry);
 		}
 	}
@@ -496,6 +549,60 @@ namespace magnus
 		entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 	}
 
+	void ShapeTracker::BuildEffect(Entry& entry, const EffectSource& effect)
+	{
+		auto&      shape = *entry.shape;
+		const auto source = RigidSource(shape, sharedIndices_);
+		auto       mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor,
+			{ .vertexColors = effect.Has(Flag::kVertexColors), .vertexAlpha = effect.Has(Flag::kVertexAlpha) });
+
+		std::vector<std::uint32_t> indices;
+		for (const auto triangles : source.triangles)
+			AppendTriangles(triangles, mesh.vertices.size(), indices);
+		if (indices.empty())
+			return;
+		FillMissingNormals(mesh.vertices, indices);
+
+		const float          red = MeanRed(mesh.vertices);
+		std::vector<Surface> surfaces;
+		surfaces.push_back({ std::move(indices), materials_.ForEffect(effect, red) });
+		if (effect.Has(Flag::kGrayscaleToPaletteColor)) {
+			for (auto& vertex : mesh.vertices)
+				vertex.color |= 0x00FFFFFFu;
+		}
+		if (settings_.verboseLog) {
+			const auto now = effect.Now();
+			log::debug("effect '{}': picture {}, palette {}, line {:.2f}, brightness {:.2f}, lit {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}), opacity {:.2f}, texture at ({:.2f}, {:.2f})",
+				shape.name.c_str() ? shape.name.c_str() : "", game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), effect.PaletteRow(red),
+				effect.Brightness(), effect.LitShare(), now.tint.x, now.tint.y, now.tint.z, now.opacity, now.textureOffset[0], now.textureOffset[1]);
+		}
+
+		if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
+			entry.look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
+		// The runtime would keep the holes of the texture where they were when the effect appeared.
+		entry.look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_OPACITY_MICROMAP | CategoryOfEffect(effect, *shape.GetGeometryRuntimeData().shaderProperty);
+		entry.look.doubleSided = true;
+		entry.look.vertexColors = true;
+		entry.look.vertexAlpha = true;
+
+		// Each effect is at its own point of the animation, so these meshes are never shared.
+		const auto hash = MixHash(ContentHash(mesh, surfaces), nextUniqueMesh_++);
+		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
+		if (entry.mesh) {
+			auto rest = mesh.vertices;
+			entry.effect = std::make_unique<LiveEffect>(std::move(rest), std::move(mesh), std::move(surfaces), hash);
+		}
+	}
+
+	void ShapeTracker::Animate(Entry& entry, const EffectSource& effect)
+	{
+		auto&      live = *entry.effect;
+		const auto before = HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex));
+		AnimateEffect(live.rest, effect.Now(), game::ToGameTransform(entry.shape->world).ApplyInverse(eye_), live.mesh.vertices);
+		if (HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex)) != before)
+			runtime_.RefreshMesh(live.meshHash, live.mesh, live.surfaces);
+	}
+
 	void ShapeTracker::Release(Entry& entry)
 	{
 		if (entry.retained)
@@ -503,6 +610,7 @@ namespace magnus
 		entry.retained = 0;
 		entry.visible = false;
 		entry.face.reset();
+		entry.effect.reset();
 		entry.mesh.reset();
 		entry.buffers = {};
 	}

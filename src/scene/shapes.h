@@ -31,8 +31,8 @@ namespace magnus
 		ShapeTracker(const ShapeTracker&) = delete;
 		ShapeTracker& operator=(const ShapeTracker&) = delete;
 
-		// Walks the scene below root, leaving out one branch.
-		void Update(RE::NiAVObject& root, const RE::NiAVObject* excluded);
+		// Walks the scene below root, leaving out one branch. Some effects fade by the angle the eye sees them at.
+		void Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye);
 		// Draws the characters of the last update, relative to the origin.
 		void DrawSkinned(Vec3 origin);
 		void Clear();
@@ -49,6 +49,15 @@ namespace magnus
 			std::uint64_t        positionsHash{ 0 };
 		};
 
+		// An effect whose colours, opacity and texture position the game animates.
+		struct LiveEffect
+		{
+			std::vector<SceneVertex> rest;
+			DecodedMesh              mesh;
+			std::vector<Surface>     surfaces;
+			std::uint64_t            meshHash{ 0 };
+		};
+
 		using GameBuffers = std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2>;
 
 		struct Entry
@@ -63,6 +72,7 @@ namespace magnus
 			InstanceLook                  look;
 			bool                          skinned{ false };
 			std::unique_ptr<LiveFace>     face;
+			std::unique_ptr<LiveEffect>   effect;
 			Runtime::RetainedHandle       retained{ 0 };
 			Affine                        transform{};
 			bool                          visible{ false };
@@ -73,11 +83,14 @@ namespace magnus
 		void Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded);
 		void Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property);
 		void TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property);
+		void TrackEffect(RE::BSTriShape& shape, const RE::BSEffectShaderProperty& property);
 		// The shape's entry, rebuilt when its identity changed. Null when there is no time left or it has no mesh.
 		template <class Builder>
 		Entry* Refresh(RE::BSTriShape& shape, std::uint64_t identity, bool skinned, Builder&& build);
 		void   Build(Entry& entry, RE::BSLightingShaderProperty& property);
 		void   BuildWater(Entry& entry, const RE::BSWaterShaderProperty& property);
+		void   BuildEffect(Entry& entry, const EffectSource& effect);
+		void   Animate(Entry& entry, const EffectSource& effect);
 		void Release(Entry& entry);
 		void Place(Entry& entry);
 		void RefreshFace(Entry& entry);
@@ -99,6 +112,7 @@ namespace magnus
 		std::vector<Entry*>                                   skinnedNow_;
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
+		Vec3                                                  eye_{};
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };
 		Clock::time_point                                     deadline_{};

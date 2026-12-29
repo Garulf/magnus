@@ -27,6 +27,12 @@ namespace
 	}
 }
 
+TEST_CASE("the inverse of a game transform leads back to the shape's own space")
+{
+	const Vec3 point{ 1, -2, 3 };
+	CheckNear(QuarterTurn().ApplyInverse(QuarterTurn().Apply(point)), point);
+}
+
 TEST_CASE("a game transform scales, rotates and then translates")
 {
 	CheckNear(QuarterTurn().Apply({ 1, 0, 0 }), { 10, 22, 30 });

@@ -59,6 +59,8 @@ namespace magnus
 		TextureRef emissive;
 		float      emissiveIntensity{ 0.0f };
 		float      roughness{ 0.8f };
+		// How much of the albedo the scene's light falls on. An effect that only shines has 0.
+		float      litShare{ 1.0f };
 		bool       clampU{ false };
 		bool       clampV{ false };
 		// Makes the material a clear volume with moving waves, which uses only the normal texture.

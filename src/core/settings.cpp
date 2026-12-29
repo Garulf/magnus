@@ -64,6 +64,7 @@ namespace magnus
 			{ "scene.skinned", Bind(settings.skinned) },
 			{ "scene.terrain", Bind(settings.terrain) },
 			{ "scene.water", Bind(settings.water) },
+			{ "scene.effects", Bind(settings.effects) },
 			{ "scene.distantlod", Bind(settings.distantLod) },
 			{ "scene.meshbudgetms", Bind(settings.meshBudgetMs, 0.5f, 1000.0f) },
 			{ "materials.vertexcolors", Bind(settings.vertexColors) },

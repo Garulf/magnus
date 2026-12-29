@@ -39,9 +39,11 @@ add_library(Magnus SHARED
 	src/plugin.cpp
 	src/remix/runtime.cpp
 	src/renderer.cpp
+	src/scene/effects.cpp
 	src/scene/index_readback.cpp
 	src/scene/lights.cpp
 	src/scene/materials.cpp
+	src/scene/palette_bake.cpp
 	src/scene/shapes.cpp
 	src/scene/sky.cpp)
 target_precompile_headers(Magnus PRIVATE src/pch.h)

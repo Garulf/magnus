@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/effect.h"
+
+#include "game_headers.h"
+
+#include <cstdint>
+
+namespace magnus
+{
+	// What the game's effect shader draws, read from its property: flames, embers, falling water.
+	class EffectSource
+	{
+	public:
+		using Flag = RE::BSShaderProperty::EShaderPropertyFlag;
+
+		explicit EffectSource(const RE::BSEffectShaderProperty& property);
+
+		const RE::NiSourceTexture* Picture() const { return material_.sourceTexture.get(); }
+		// Null unless the picture is a mask for a palette.
+		const RE::NiSourceTexture* Palette() const;
+
+		bool Has(Flag flag) const { return property_.flags.any(flag); }
+		bool ClampsU() const;
+		bool ClampsV() const;
+
+		// 1 follows the scene's light entirely, 0 shines on its own.
+		float LitShare() const;
+		// How bright it shines in linear light, 1 being white on screen.
+		float Brightness() const;
+		float PaletteRow(float vertexRed) const;
+		// The state of this moment. The material holds the power of two of the brightness, the tint the rest.
+		EffectState Now() const;
+
+		// Changes when the material has to be made again, not with a flicker or a fade.
+		std::uint64_t Identity() const;
+
+	private:
+		const RE::BSEffectShaderProperty& property_;
+		const RE::BSEffectShaderMaterial& material_;
+	};
+
+	// Null for other shaders and for effects without a material.
+	const RE::BSEffectShaderProperty* EffectPropertyOf(RE::BSTriShape& shape);
+}

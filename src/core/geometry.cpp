@@ -22,6 +22,13 @@ namespace magnus
 		} + translation;
 	}
 
+	Vec3 GameTransform::ApplyInverse(Vec3 point) const
+	{
+		const Vec3  moved = point - translation;
+		const float shrink = scale != 0.0f ? 1.0f / scale : 0.0f;
+		return Vec3{ Dot(Column(0), moved), Dot(Column(1), moved), Dot(Column(2), moved) } * shrink;
+	}
+
 	Vec3 GameTransform::Column(int index) const
 	{
 		return { rotation[0][index], rotation[1][index], rotation[2][index] };

@@ -5,6 +5,7 @@
 #include "scene/game.h"
 
 #include <algorithm>
+#include <bit>
 
 namespace magnus
 {
@@ -48,9 +49,8 @@ namespace magnus
 		if (auto shared = entry.lock())
 			return shared;
 
-		const char* name = texture->name.c_str();
-		const auto  hash = MixHash(HashText(name ? name : ""), key);
-		auto        imported = runtime_.ImportTexture(source, hash, use, static_cast<std::uint32_t>(settings_.maxTextureSize));
+		const auto hash = MixHash(HashText(game::NameOf(texture)), key);
+		auto       imported = runtime_.ImportTexture(source, hash, use, static_cast<std::uint32_t>(settings_.maxTextureSize));
 		entry = imported;
 		return imported;
 	}
@@ -106,6 +106,46 @@ namespace magnus
 		MaterialDescription description;
 		description.normal = Import(material.normalTexture1.get(), TextureUse::kNormal);
 		description.water = MediumOf(game::ToVec3(material.shallowWaterColor), game::ToVec3(deep), material.aboveWaterFogDistFar);
+		return Share(std::move(description));
+	}
+
+	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row)
+	{
+		auto* mask = game::ViewOf(effect.Picture());
+		auto* palette = game::ViewOf(effect.Palette());
+		if (!mask || !palette)
+			return Import(effect.Picture(), TextureUse::kColor);
+
+		const PaletteBaker::Lookup lookup{ row, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
+		auto key = MixHash(HashText(game::NameOf(effect.Picture())), HashText(game::NameOf(effect.Palette())));
+		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
+		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u));
+		auto& entry = textures_[key];
+		if (auto shared = entry.lock())
+			return shared;
+
+		const auto baked = baker_.Bake(*mask, *palette, lookup);
+		if (!baked)
+			return Import(effect.Picture(), TextureUse::kColor);
+		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));
+		entry = imported;
+		return imported;
+	}
+
+	MaterialRef MaterialLibrary::ForEffect(const EffectSource& effect, float vertexRed)
+	{
+		const float row = effect.PaletteRow(vertexRed);
+
+		MaterialDescription description;
+		description.roughness = settings_.roughness;
+		description.albedo = effect.Palette() ? ImportThroughPalette(effect, row) : Import(effect.Picture(), TextureUse::kColor);
+		description.litShare = effect.LitShare();
+		if (description.litShare < 1.0f) {
+			description.emissive = description.albedo;
+			description.emissiveIntensity = SplitBrightness(effect.Brightness()).intensity * (1.0f - description.litShare);
+		}
+		description.clampU = effect.ClampsU();
+		description.clampV = effect.ClampsV();
 		return Share(std::move(description));
 	}
 

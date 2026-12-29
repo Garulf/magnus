@@ -2,6 +2,8 @@
 
 #include "core/settings.h"
 #include "remix/runtime.h"
+#include "scene/effects.h"
+#include "scene/palette_bake.h"
 
 #include "game_headers.h"
 
@@ -22,14 +24,19 @@ namespace magnus
 
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);
 
+		// The red of the vertex colours picks the line of the palette.
+		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
+
 		void ForgetUnused();
 
 	private:
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
+		TextureRef  ImportThroughPalette(const EffectSource& effect, float row);
 		MaterialRef Share(MaterialDescription description);
 
 		Runtime&                                                   runtime_;
 		const Settings&                                            settings_;
+		PaletteBaker                                               baker_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Texture>>  textures_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Material>> materials_;
 	};

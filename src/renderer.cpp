@@ -104,7 +104,7 @@ namespace magnus
 
 		session.sky.Update();
 		// The first-person arms are drawn with a camera of their own.
-		session.shapes.Update(scene, player->Get3D(true));
+		session.shapes.Update(scene, player->Get3D(true), game::ToVec3(source.world.translate));
 
 		session.runtime->DrawRetained(ToTraced(origin));
 		const auto camera = Describe(source, origin);

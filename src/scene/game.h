@@ -29,6 +29,17 @@ namespace magnus::game
 		return texture && texture->rendererTexture ? reinterpret_cast<ID3D11Texture2D*>(texture->rendererTexture->texture) : nullptr;
 	}
 
+	inline ID3D11ShaderResourceView* ViewOf(const RE::NiSourceTexture* texture)
+	{
+		return texture && texture->rendererTexture ? reinterpret_cast<ID3D11ShaderResourceView*>(texture->rendererTexture->resourceView) : nullptr;
+	}
+
+	inline const char* NameOf(const RE::NiSourceTexture* texture)
+	{
+		const char* name = texture ? texture->name.c_str() : nullptr;
+		return name ? name : "";
+	}
+
 	inline bool IsHidden(const RE::NiAVObject& object)
 	{
 		return object.GetFlags().any(RE::NiAVObject::Flag::kHidden);

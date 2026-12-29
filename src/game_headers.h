@@ -8,6 +8,8 @@
 
 #include <RE/B/BSDismemberSkinInstance.h>
 #include <RE/B/BSDynamicTriShape.h>
+#include <RE/B/BSEffectShaderMaterial.h>
+#include <RE/B/BSEffectShaderProperty.h>
 #include <RE/B/BSLight.h>
 #include <RE/B/BSLightingShaderMaterialGlowmap.h>
 #include <RE/B/BSLightingShaderMaterialLandscape.h>
