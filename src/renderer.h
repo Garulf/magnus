@@ -3,6 +3,7 @@
 #include "core/geometry.h"
 #include "core/settings.h"
 #include "remix/runtime.h"
+#include "scene/grade.h"
 #include "scene/lights.h"
 #include "scene/shapes.h"
 #include "scene/sky.h"
@@ -29,6 +30,7 @@ namespace magnus
 			ShapeTracker             shapes;
 			LightTracker             lights;
 			SkyBridge                sky;
+			GradeBridge              grade;
 			RenderOrigin             origin;
 			std::uint64_t            framesInPlace{ 0 };
 		};

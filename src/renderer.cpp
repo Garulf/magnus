@@ -86,7 +86,7 @@ namespace magnus
 	}
 
 	Renderer::Session::Session(std::unique_ptr<Runtime> attached, const Settings& settings) :
-		runtime(std::move(attached)), shapes(*runtime, settings), lights(*runtime, settings), sky(*runtime, settings)
+		runtime(std::move(attached)), shapes(*runtime, settings), lights(*runtime, settings), sky(*runtime, settings), grade(*runtime)
 	{}
 
 	Renderer::Renderer(const Settings& settings) :
@@ -126,6 +126,8 @@ namespace magnus
 		const Vec3  origin = session.origin.Follow(game::ToVec3(source.world.translate));
 
 		session.sky.Update();
+		if (settings_.grade)
+			session.grade.Update();
 		// The game keeps the hands far from the player, for a camera of their own.
 		const auto roots = SceneRoots(scene, !player->GetParentCell()->IsInteriorCell());
 		if (settings_.verboseLog && session.framesInPlace++ == kSettledFrames)

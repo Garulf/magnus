@@ -41,6 +41,7 @@ add_library(Magnus SHARED
 	src/renderer.cpp
 	src/scene/effects.cpp
 	src/scene/copies.cpp
+	src/scene/grade.cpp
 	src/scene/index_readback.cpp
 	src/scene/lights.cpp
 	src/scene/materials.cpp

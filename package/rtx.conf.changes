@@ -1,9 +1,9 @@
 # Applied by scripts/package.py to the rtx.conf that comes with the runtime.
 # "key = value" sets an option, "key =" removes it.
 
-# Fallout 4's color grade and screen effects.
+# Fallout 4's color grade and screen effects. The plugin sends Skyrim's own grade.
 rtx.tonemap.gradePreset =
-rtx.tonemap.gameGrade = False
+rtx.tonemap.gameGrade = True
 rtx.postfx.external.effectEnabledStates =
 rtx.postfx.external.runGameDrivenWithPostFxOff =
 

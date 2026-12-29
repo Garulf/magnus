@@ -33,6 +33,7 @@ namespace magnus
 		bool  closedInteriorsDark{ true };
 
 		float interiorExposure{ -1.5f };
+		bool  grade{ true };
 	};
 
 	// Reads "key = value" lines under [sections]. Unknown keys and unreadable values keep their defaults.
