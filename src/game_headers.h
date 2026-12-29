@@ -11,6 +11,8 @@
 #include <RE/B/BSEffectShaderMaterial.h>
 #include <RE/B/BSEffectShaderProperty.h>
 #include <RE/B/BSLight.h>
+#include <RE/B/BSLightingShaderMaterialFacegen.h>
+#include <RE/B/BSLightingShaderMaterialFacegenTint.h>
 #include <RE/B/BSLightingShaderMaterialGlowmap.h>
 #include <RE/B/BSLightingShaderMaterialLandscape.h>
 #include <RE/B/BSLightingShaderProperty.h>

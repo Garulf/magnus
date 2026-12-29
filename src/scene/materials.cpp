@@ -34,6 +34,23 @@ namespace magnus
 		return feature == Feature::kMultiTexLand || feature == Feature::kMultiTexLandLODBlend;
 	}
 
+	bool IsSkin(const RE::BSShaderMaterial& material)
+	{
+		const auto feature = material.GetFeature();
+		return feature == Feature::kFaceGen || feature == Feature::kFaceGenRGBTint;
+	}
+
+	std::uint64_t SkinToneHash(const RE::BSLightingShaderMaterialBase& material)
+	{
+		if (material.GetFeature() == Feature::kFaceGen) {
+			const auto& face = static_cast<const RE::BSLightingShaderMaterialFacegen&>(material);
+			return MixHash(reinterpret_cast<std::uintptr_t>(game::TextureOf(face.tintTexture.get())),
+				reinterpret_cast<std::uintptr_t>(game::TextureOf(face.detailTexture.get())));
+		}
+		const auto tint = game::ToVec3(static_cast<const RE::BSLightingShaderMaterialFacegenTint&>(material).tintColor);
+		return HashBytes(&tint, sizeof(tint));
+	}
+
 	MaterialLibrary::MaterialLibrary(Runtime& runtime, const Settings& settings) :
 		runtime_(runtime), settings_(settings)
 	{}
@@ -70,7 +87,7 @@ namespace magnus
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
-		description.albedo = Import(material.diffuseTexture.get(), TextureUse::kColor);
+		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
 		description.clampU = !(material.textureClampMode & kRepeatU);
@@ -120,6 +137,36 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
+	TextureRef MaterialLibrary::ImportSkin(const RE::BSLightingShaderMaterialBase& material)
+	{
+		const auto* plain = material.diffuseTexture.get();
+		auto*       skin = game::ViewOf(plain);
+		if (!skin)
+			return Import(plain, TextureUse::kColor);
+
+		const auto key = MixHash(MixHash(HashText("skin"), reinterpret_cast<std::uintptr_t>(game::TextureOf(plain))), SkinToneHash(material));
+		auto&      entry = textures_[key];
+		if (auto shared = entry.lock())
+			return shared;
+
+		TextureBaker::SkinTone tone;
+		if (material.GetFeature() == Feature::kFaceGen) {
+			const auto& face = static_cast<const RE::BSLightingShaderMaterialFacegen&>(material);
+			tone.paint = game::ViewOf(face.tintTexture.get());
+			tone.detail = game::ViewOf(face.detailTexture.get());
+		} else {
+			tone.tint = game::ToVec3(static_cast<const RE::BSLightingShaderMaterialFacegenTint&>(material).tintColor);
+		}
+		log::debug("skin '{}': tint ({:.2f}, {:.2f}, {:.2f}), paint {}, detail {}", game::NameOf(plain), tone.tint.x, tone.tint.y, tone.tint.z,
+			tone.paint != nullptr, tone.detail != nullptr);
+		const auto baked = baker_.BakeSkin(*skin, tone);
+		if (!baked)
+			return Import(plain, TextureUse::kColor);
+		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));
+		entry = imported;
+		return imported;
+	}
+
 	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
 	{
 		auto* mask = game::ViewOf(effect.Picture());
@@ -127,7 +174,7 @@ namespace magnus
 		if (!mask || !palette)
 			return Import(effect.Picture(), TextureUse::kColor);
 
-		const PaletteBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
+		const TextureBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
 		auto key = MixHash(HashText(game::NameOf(effect.Picture())), HashText(game::NameOf(effect.Palette())));
 		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
 		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | std::uint64_t{ bands } << 2);
@@ -135,7 +182,7 @@ namespace magnus
 		if (auto shared = entry.lock())
 			return shared;
 
-		const auto baked = baker_.Bake(*mask, *palette, lookup);
+		const auto baked = baker_.BakePalette(*mask, *palette, lookup);
 		if (!baked)
 			return Import(effect.Picture(), TextureUse::kColor);
 		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));

@@ -214,6 +214,8 @@ namespace magnus
 				for (const auto& layer : static_cast<const RE::BSLightingShaderMaterialLandscape&>(material).landscapeDiffuseTexture)
 					mix(game::TextureOf(layer.get()));
 			}
+			if (IsSkin(material))
+				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
 				hash = HashBytes(&*tint, sizeof(*tint), hash);
 			if (const auto* alpha = geometry.alphaProperty.get())

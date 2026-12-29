@@ -3,7 +3,7 @@
 #include "core/settings.h"
 #include "remix/runtime.h"
 #include "scene/effects.h"
-#include "scene/palette_bake.h"
+#include "scene/texture_bake.h"
 
 #include "game_headers.h"
 
@@ -43,15 +43,21 @@ namespace magnus
 	private:
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
+		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		MaterialRef Share(MaterialDescription description);
 
 		Runtime&                                                   runtime_;
 		const Settings&                                            settings_;
-		PaletteBaker                                               baker_;
+		TextureBaker                                               baker_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Texture>>  textures_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Material>> materials_;
 	};
 
 	bool IsTerrain(const RE::BSShaderMaterial& material);
+
+	// Faces and bodies, whose textures are pale until the game colours them.
+	bool IsSkin(const RE::BSShaderMaterial& material);
+	// Changes with everything that colours the skin besides its own texture.
+	std::uint64_t SkinToneHash(const RE::BSLightingShaderMaterialBase& material);
 }

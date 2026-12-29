@@ -44,11 +44,11 @@ add_library(Magnus SHARED
 	src/scene/index_readback.cpp
 	src/scene/lights.cpp
 	src/scene/materials.cpp
-	src/scene/palette_bake.cpp
 	src/scene/particles.cpp
 	src/scene/roots.cpp
 	src/scene/shapes.cpp
-	src/scene/sky.cpp)
+	src/scene/sky.cpp
+	src/scene/texture_bake.cpp)
 target_precompile_headers(Magnus PRIVATE src/pch.h)
 target_include_directories(Magnus SYSTEM PRIVATE extern/remix)
 target_include_directories(Magnus PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")

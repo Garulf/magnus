@@ -1,0 +1,73 @@
+#pragma once
+
+#include "core/geometry.h"
+
+#include <d3d11.h>
+#include <wrl/client.h>
+
+#include <array>
+#include <cstdint>
+
+namespace magnus
+{
+	// Writes out pictures that the game mixes from several textures while it draws, for materials that take only one.
+	class TextureBaker
+	{
+	public:
+		using Picture = Microsoft::WRL::ComPtr<ID3D11Texture2D>;
+
+		// How a grey mask is coloured through a palette. The runtime could look up the colours itself, but not the opacity.
+		struct Lookup
+		{
+			// Which line of the palette gives the colours, from 0 to 1.
+			float row{ 1.0f };
+			// With 2 or more, that many copies on top of each other, coloured by lines spread over the palette instead.
+			std::uint32_t bands{ 1 };
+			bool  color{ false };
+			bool  opacity{ false };
+		};
+
+		// The colour of a body, or the pictures of a face's make-up, scars and wrinkles. Missing pictures change nothing.
+		struct SkinTone
+		{
+			Vec3                      tint{ 1.0f, 1.0f, 1.0f };
+			ID3D11ShaderResourceView* paint{ nullptr };
+			ID3D11ShaderResourceView* detail{ nullptr };
+		};
+
+		// Both give null when the graphics card refuses, and leave the game's own graphics state as it was.
+		Picture BakePalette(ID3D11ShaderResourceView& mask, ID3D11ShaderResourceView& palette, const Lookup& lookup);
+		Picture BakeSkin(ID3D11ShaderResourceView& skin, const SkinTone& tone);
+
+	private:
+		struct Shader
+		{
+			const char*                                 name;
+			const char*                                 source;
+			Microsoft::WRL::ComPtr<ID3D11ComputeShader> compiled{};
+			bool                                        attempted{ false };
+		};
+
+		// What a shader reads and how large the picture is that it writes.
+		struct Job
+		{
+			Shader&                                  shader;
+			std::array<ID3D11ShaderResourceView*, 3> views;
+			UINT                                     width;
+			UINT                                     height;
+			UINT                                     levels;
+		};
+
+		// Asks for the shader's input at each level of the picture.
+		template <class InputOfLevel>
+		Picture Run(ID3D11Device& device, const Job& job, InputOfLevel&& inputOf);
+		bool    Prepare(ID3D11Device& device, Shader& shader);
+
+		static const char* const kPaletteSource;
+		static const char* const kSkinSource;
+
+		Shader                                     palette_{ "palette", kPaletteSource };
+		Shader                                     skin_{ "skin", kSkinSource };
+		Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+	};
+}
