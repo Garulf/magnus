@@ -2,6 +2,7 @@
 
 #include "core/distant_land.h"
 #include "core/settings.h"
+#include "core/work_budget.h"
 #include "remix/runtime.h"
 #include "scene/copies.h"
 #include "scene/index_readback.h"
@@ -116,7 +117,7 @@ namespace magnus
 		void HideAndForget();
 		// Notes once in a verbose log why a shape is missing from the traced picture.
 		void Report(RE::BSTriShape& shape, std::string_view reason);
-		bool BudgetLeft() const;
+		void LogProgress(std::chrono::duration<float, std::milli> walk);
 
 		// Ground keeps the weights of its textures in the mesh's vertex colours.
 		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh);
@@ -140,6 +141,7 @@ namespace magnus
 		DetailedLand                                          detailed_;
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };
-		Clock::time_point                                     deadline_{};
+		WorkBudget<Clock>                                     budget_;
+		std::size_t                                           waiting_{ 0 };
 	};
 }

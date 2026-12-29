@@ -2,6 +2,7 @@
 
 #include "core/copies.h"
 #include "core/settings.h"
+#include "core/work_budget.h"
 #include "remix/runtime.h"
 #include "scene/materials.h"
 
@@ -39,7 +40,7 @@ namespace magnus
 		CopiesTracker& operator=(const CopiesTracker&) = delete;
 
 		void BeginFrame();
-		void Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, bool mayAdd);
+		void Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, WorkBudget<>& budget);
 		void HideUnseen();
 		void Clear();
 

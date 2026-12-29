@@ -18,6 +18,7 @@ namespace magnus
 
 		constexpr std::uint64_t kForgetAfterFrames = 300;
 		constexpr std::uint64_t kSweepEveryFrames = 60;
+		constexpr std::uint64_t kLogEveryFrames = 300;
 
 		RE::BSLightingShaderProperty* LightingPropertyOf(RE::BSTriShape& shape)
 		{
@@ -350,10 +351,13 @@ namespace magnus
 		skinnedNow_.clear();
 		handsNow_.clear();
 		particlesNow_.clear();
-		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
+		waiting_ = 0;
+		budget_.Refill(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs)));
+		const auto start = Clock::now();
 		for (auto* root : roots)
 			Visit(*root, excluded);
 		HideAndForget();
+		LogProgress(Clock::now() - start);
 	}
 
 	void ShapeTracker::AddHands(RE::NiAVObject& hands, Vec3 shift)
@@ -364,9 +368,10 @@ namespace magnus
 		handsShift_.reset();
 	}
 
-	bool ShapeTracker::BudgetLeft() const
+	void ShapeTracker::LogProgress(std::chrono::duration<float, std::milli> walk)
 	{
-		return Clock::now() < deadline_;
+		if (settings_.verboseLog && frame_ % kLogEveryFrames == 0)
+			log::debug("walk: {} shapes, {} waiting for a mesh, {:.1f} ms", shapes_.size(), waiting_, walk.count());
 	}
 
 	void ShapeTracker::Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded)
@@ -493,7 +498,7 @@ namespace magnus
 			Report(shape, "copies, turned off or unsupported");
 			return;
 		}
-		copies_.Track(static_cast<RE::BSMultiStreamInstanceTriShape&>(shape), thing, eye_, BudgetLeft());
+		copies_.Track(static_cast<RE::BSMultiStreamInstanceTriShape&>(shape), thing, eye_, budget_);
 	}
 
 	template <class Builder>
@@ -501,7 +506,8 @@ namespace magnus
 	{
 		auto found = shapes_.find(&shape);
 		if (found == shapes_.end() || found->second.identity != identity) {
-			if (!BudgetLeft()) {
+			if (!budget_.Left()) {
+				++waiting_;
 				if (found != shapes_.end())
 					found->second.lastSeen = frame_;
 				return nullptr;
@@ -519,7 +525,7 @@ namespace magnus
 			}
 			stale.identity = identity;
 			stale.skinned = skinned;
-			build(stale);
+			budget_.Spend([&] { build(stale); });
 		}
 
 		auto& entry = found->second;

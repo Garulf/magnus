@@ -150,10 +150,10 @@ namespace magnus
 		placed.visible = placed.retained != 0;
 	}
 
-	void CopiesTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, bool mayAdd)
+	void CopiesTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, WorkBudget<>& budget)
 	{
 		auto& property = *shape.GetGeometryRuntimeData().shaderProperty;
-		mayAdd = mayAdd && game::TextureOf(property.GetBaseTexture());
+		const bool loaded = game::TextureOf(property.GetBaseTexture()) != nullptr;
 		const auto& data = shape.GetMultiStreamTrishapeRuntimeData();
 		const float reach = thing == CopiedThing::kDistantTree ? std::numeric_limits<float>::infinity() : ReachOf(data.renderDistance);
 		for (const auto* group : data.instanceGroups) {
@@ -165,11 +165,11 @@ namespace magnus
 			if (DistanceTo(*group, eye) > (known ? reach * kKeepShare : reach))
 				continue;
 			if (!known) {
-				if (!mayAdd)
+				if (!loaded || !budget.Left())
 					continue;
 				found = groups_.try_emplace(buffer).first;
 				found->second.source = buffer;
-				Place(found->second, *group, shape, thing);
+				budget.Spend([&] { Place(found->second, *group, shape, thing); });
 			}
 			auto& placed = found->second;
 			placed.lastSeen = frame_;
