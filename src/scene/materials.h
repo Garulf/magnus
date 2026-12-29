@@ -5,6 +5,8 @@
 
 #include "game_headers.h"
 
+#include <RE/B/BSWaterShaderMaterial.h>
+
 #include <unordered_map>
 
 namespace magnus
@@ -17,6 +19,8 @@ namespace magnus
 
 		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		MaterialRef ForTerrainLayer(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
+
+		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);
 
 		void ForgetUnused();
 

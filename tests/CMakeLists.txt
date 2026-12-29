@@ -13,7 +13,8 @@ add_executable(magnus_tests
 	hash_test.cpp
 	lighting_test.cpp
 	mesh_decode_test.cpp
-	settings_test.cpp)
+	settings_test.cpp
+	water_test.cpp)
 target_include_directories(magnus_tests PRIVATE "${doctest_SOURCE_DIR}")
 target_link_libraries(magnus_tests PRIVATE magnus_core)
 add_test(NAME magnus_tests COMMAND magnus_tests)

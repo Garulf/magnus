@@ -23,6 +23,16 @@ namespace magnus
 	{
 		constexpr remixapi_Float3D kUntextured{ 0.5f, 0.5f, 0.5f };
 
+		// Texture widths per second: small waves with the wind and a wide swell across them, which never line up.
+		constexpr float kWaveDrift[2]{ 0.0164f, 0.0123f };
+		constexpr float kSwellDrift[2]{ -0.0055f, 0.0091f };
+		constexpr float kSwellScale = 0.31f;
+		constexpr float kWaterRefraction = 1.33f;
+		// The runtime's documented size of the struct's first revision.
+		constexpr std::uint32_t kWavesBodySize = offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, inScatterColor) -
+		                                         offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, bodySize);
+		static_assert(kWavesBodySize == 40);
+
 		constexpr float kVerticalFovMin = 1.0f;
 		constexpr float kVerticalFovMax = 170.0f;
 
@@ -135,6 +145,8 @@ namespace magnus
 			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
+		if (water)
+			hash = HashBytes(&*water, sizeof(*water), hash);
 		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u));
 	}
 
@@ -255,11 +267,30 @@ namespace magnus
 		opaque.roughnessConstant = description.roughness;
 		opaque.useDrawCallAlphaState = true;
 
+		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};
+		waves.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_ANIMATED_NORMAL_EXT;
+		waves.bodySize = kWavesBodySize;
+		waves.revision = 1;
+		waves.flags = REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_MOTION | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SECONDARY_SCALE;
+		std::ranges::copy(kWaveDrift, waves.primaryNormalMotion);
+		std::ranges::copy(kSwellDrift, waves.secondaryNormalMotion);
+		waves.secondaryNormalScale = kSwellScale;
+
+		remixapi_MaterialInfoTranslucentEXT translucent{};
+		translucent.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
+		translucent.pNext = &waves;
+		translucent.refractiveIndex = kWaterRefraction;
+		if (description.water) {
+			const auto& medium = *description.water;
+			translucent.transmittanceColor = { medium.transmittance.x, medium.transmittance.y, medium.transmittance.z };
+			translucent.transmittanceMeasurementDistance = medium.distance;
+		}
+
 		const auto pathOf = [](const TextureRef& texture) { return texture ? texture->Path() : L""; };
 
 		remixapi_MaterialInfo info{};
 		info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
-		info.pNext = &opaque;
+		info.pNext = description.water ? static_cast<void*>(&translucent) : &opaque;
 		info.hash = description.Hash();
 		info.albedoTexture = pathOf(description.albedo);
 		info.normalTexture = pathOf(description.normal);

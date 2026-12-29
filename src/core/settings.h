@@ -12,6 +12,7 @@ namespace magnus
 
 		bool  skinned{ true };
 		bool  terrain{ true };
+		bool  water{ true };
 		bool  distantLod{ false };
 		float meshBudgetMs{ 4.0f };
 

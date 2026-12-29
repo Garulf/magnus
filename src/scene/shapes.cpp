@@ -26,6 +26,18 @@ namespace magnus
 			return property && property->GetRTTI() == lighting.get() ? static_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
 		}
 
+		const RE::BSWaterShaderProperty* WaterPropertyOf(RE::BSTriShape& shape)
+		{
+			static const REL::Relocation<const RE::NiRTTI*> water{ RE::NiRTTI_BSWaterShaderProperty };
+			const auto* property = shape.GetGeometryRuntimeData().shaderProperty.get();
+			return property && property->GetRTTI() == water.get() ? static_cast<const RE::BSWaterShaderProperty*>(property) : nullptr;
+		}
+
+		const RE::BSWaterShaderMaterial& MaterialOf(const RE::BSWaterShaderProperty& property)
+		{
+			return *static_cast<const RE::BSWaterShaderMaterial*>(property.material);
+		}
+
 		const RE::BSLightingShaderMaterialBase* MaterialOf(const RE::BSLightingShaderProperty& property)
 		{
 			return static_cast<const RE::BSLightingShaderMaterialBase*>(property.material);
@@ -177,6 +189,20 @@ namespace magnus
 			return MixHash(hash, property.flags.underlying());
 		}
 
+		std::uint64_t IdentityOfWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property)
+		{
+			std::uint64_t hash = kHashSeed;
+			const auto    mix = [&hash](const void* pointer) { hash = MixHash(hash, reinterpret_cast<std::uintptr_t>(pointer)); };
+			if (const auto* buffers = BuffersOf(shape)) {
+				mix(buffers->vertexBuffer);
+				mix(buffers->indexBuffer);
+			}
+			mix(property.material);
+			mix(game::TextureOf(MaterialOf(property).normalTexture1.get()));
+			// The waves are laid over the world, so they change with the plane's place.
+			return HashBytes(&shape.world.translate, sizeof(shape.world.translate), hash);
+		}
+
 		InstanceLook LookOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property, bool vertexColors)
 		{
 			InstanceLook look;
@@ -249,6 +275,8 @@ namespace magnus
 		if (auto* shape = object.AsTriShape()) {
 			if (auto* property = LightingPropertyOf(*shape))
 				Track(*shape, *property);
+			else if (const auto* water = WaterPropertyOf(*shape))
+				TrackWater(*shape, *water);
 			else
 				Report(*shape, "no lighting shader");
 			return;
@@ -282,43 +310,70 @@ namespace magnus
 			return;
 		}
 
-		const auto identity = IdentityOf(shape, property);
-		auto       found = shapes_.find(&shape);
+		auto* entry = Refresh(shape, IdentityOf(shape, property), skinned, [&](Entry& stale) { Build(stale, property); });
+		if (!entry)
+			return;
+		if (terrain)
+			Report(shape, "none, the ground is shown");
+		else if (entry->look.alpha.blend)
+			Report(shape, "none, it is shown blended");
+		if (entry->skinned)
+			skinnedNow_.push_back(entry);
+		else
+			Place(*entry);
+	}
+
+	void ShapeTracker::TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property)
+	{
+		using WaterFlag = RE::BSWaterShaderProperty::WaterFlag;
+		if (!settings_.water || !property.material || !HasPlainTriangles(shape)) {
+			Report(shape, "water, turned off or unsupported");
+			return;
+		}
+		// The ripples around a wading character are a second plane over the same water.
+		if (property.waterFlags.any(WaterFlag::kDisplacement) || (!settings_.distantLod && property.waterFlags.any(WaterFlag::kLODWater))) {
+			Report(shape, "water, ripples or distant");
+			return;
+		}
+		if (auto* entry = Refresh(shape, IdentityOfWater(shape, property), false, [&](Entry& stale) { BuildWater(stale, property); })) {
+			Report(shape, "none, the water is shown");
+			Place(*entry);
+		}
+	}
+
+	template <class Builder>
+	ShapeTracker::Entry* ShapeTracker::Refresh(RE::BSTriShape& shape, std::uint64_t identity, bool skinned, Builder&& build)
+	{
+		auto found = shapes_.find(&shape);
 		if (found == shapes_.end() || found->second.identity != identity) {
 			if (!BudgetLeft()) {
 				if (found != shapes_.end())
 					found->second.lastSeen = frame_;
-				return;
+				return nullptr;
 			}
 			if (found == shapes_.end())
 				found = shapes_.try_emplace(&shape).first;
-			Release(found->second);
-			found->second.shape = &shape;
+			auto& stale = found->second;
+			Release(stale);
+			stale.shape = &shape;
 			if (const auto* buffers = BuffersOf(shape)) {
-				found->second.buffers = {
+				stale.buffers = {
 					reinterpret_cast<ID3D11Buffer*>(buffers->vertexBuffer),
 					reinterpret_cast<ID3D11Buffer*>(buffers->indexBuffer)
 				};
 			}
-			found->second.identity = identity;
-			found->second.skinned = skinned;
-			Build(found->second, property);
+			stale.identity = identity;
+			stale.skinned = skinned;
+			build(stale);
 		}
 
 		auto& entry = found->second;
 		entry.lastSeen = frame_;
 		if (!entry.mesh) {
 			Report(shape, "no mesh");
-			return;
+			return nullptr;
 		}
-		if (terrain)
-			Report(shape, "none, the ground is shown");
-		else if (entry.look.alpha.blend)
-			Report(shape, "none, it is shown blended");
-		if (entry.skinned)
-			skinnedNow_.push_back(&entry);
-		else
-			Place(entry);
+		return &entry;
 	}
 
 	void ShapeTracker::Report(RE::BSTriShape& shape, std::string_view reason)
@@ -408,6 +463,26 @@ namespace magnus
 		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
 		if (dynamic && entry.mesh)
 			entry.face = std::make_unique<LiveFace>(std::move(mesh), std::move(surfaces), hash, positionsHash);
+	}
+
+	void ShapeTracker::BuildWater(Entry& entry, const RE::BSWaterShaderProperty& property)
+	{
+		auto&      shape = *entry.shape;
+		const auto source = RigidSource(shape);
+		auto       mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, { .vertexColors = false });
+
+		std::vector<std::uint32_t> indices;
+		for (const auto triangles : source.triangles)
+			AppendTriangles(triangles, mesh.vertices.size(), indices);
+		if (indices.empty())
+			return;
+		FillMissingNormals(mesh.vertices, indices);
+		MapWavesToWorld(mesh.vertices, game::ToGameTransform(shape.world));
+
+		std::vector<Surface> surfaces;
+		surfaces.push_back({ std::move(indices), materials_.ForWater(MaterialOf(property)) });
+		entry.look = { .categories = REMIXAPI_INSTANCE_CATEGORY_BIT_ANIMATED_WATER, .doubleSided = true };
+		entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 	}
 
 	void ShapeTracker::Release(Entry& entry)

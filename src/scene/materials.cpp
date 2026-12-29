@@ -96,6 +96,16 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
+	MaterialRef MaterialLibrary::ForWater(const RE::BSWaterShaderMaterial& material)
+	{
+		const auto deep = RE::NiColor{ material.deepWaterColor.red, material.deepWaterColor.green, material.deepWaterColor.blue };
+
+		MaterialDescription description;
+		description.normal = Import(material.normalTexture1.get(), TextureUse::kNormal);
+		description.water = MediumOf(game::ToVec3(material.shallowWaterColor), game::ToVec3(deep), material.aboveWaterFogDistFar);
+		return Share(std::move(description));
+	}
+
 	void MaterialLibrary::ForgetUnused()
 	{
 		std::erase_if(materials_, [](const auto& entry) { return entry.second.expired(); });

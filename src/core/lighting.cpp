@@ -1,5 +1,7 @@
 #include "core/lighting.h"
 
+#include "core/color.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -15,21 +17,14 @@ namespace magnus
 		constexpr float kMatchFraction = 0.5f;
 		constexpr float kEmitterFraction = 0.025f;
 		constexpr float kMinEmitterRadius = 0.5f;
-		constexpr float kDisplayGamma = 2.2f;
 
 		constexpr float kDarkestNightLight = 1e-5f;
 		constexpr float kStrongestTint = 4.0f;
-
-		// Skyrim lights in display space, the path tracer in linear light.
-		float ToLinear(float channel)
-		{
-			return std::pow(std::max(channel, 0.0f), kDisplayGamma);
-		}
 	}
 
 	std::optional<SphereEmitter> MatchSphere(const GameLight& light, float intensity)
 	{
-		const Vec3  linear{ ToLinear(light.color.x), ToLinear(light.color.y), ToLinear(light.color.z) };
+		const Vec3  linear = ToLinear(light.color);
 		const float brightest = std::max({ linear.x, linear.y, linear.z });
 		const float strength = light.fade * intensity;
 		if (!std::isfinite(strength) || !std::isfinite(light.radius) || !std::isfinite(brightest))
@@ -69,7 +64,7 @@ namespace magnus
 
 	Vec3 MoonTint(Vec3 gameNightLight)
 	{
-		const Vec3  linear{ ToLinear(gameNightLight.x), ToLinear(gameNightLight.y), ToLinear(gameNightLight.z) };
+		const Vec3  linear = ToLinear(gameNightLight);
 		const float luminance = 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
 		if (!std::isfinite(luminance) || luminance <= kDarkestNightLight)
 			return { 1, 1, 1 };

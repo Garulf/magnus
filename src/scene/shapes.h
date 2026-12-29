@@ -6,6 +6,8 @@
 
 #include "game_headers.h"
 
+#include <RE/B/BSWaterShaderProperty.h>
+
 #include <d3d11.h>
 #include <wrl/client.h>
 
@@ -69,7 +71,12 @@ namespace magnus
 
 		void Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded);
 		void Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property);
-		void Build(Entry& entry, RE::BSLightingShaderProperty& property);
+		void TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property);
+		// The shape's entry, rebuilt when its identity changed. Null when there is no time left or it has no mesh.
+		template <class Builder>
+		Entry* Refresh(RE::BSTriShape& shape, std::uint64_t identity, bool skinned, Builder&& build);
+		void   Build(Entry& entry, RE::BSLightingShaderProperty& property);
+		void   BuildWater(Entry& entry, const RE::BSWaterShaderProperty& property);
 		void Release(Entry& entry);
 		void Place(Entry& entry);
 		void RefreshFace(Entry& entry);

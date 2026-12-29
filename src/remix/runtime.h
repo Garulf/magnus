@@ -4,6 +4,7 @@
 #include "core/geometry.h"
 #include "core/lighting.h"
 #include "core/mesh_decode.h"
+#include "core/water.h"
 
 #include <remix_c.h>
 
@@ -12,6 +13,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -59,6 +61,8 @@ namespace magnus
 		float      roughness{ 0.8f };
 		bool       clampU{ false };
 		bool       clampV{ false };
+		// Makes the material a clear volume with moving waves, which uses only the normal texture.
+		std::optional<WaterMedium> water{};
 
 		std::uint64_t Hash() const;
 	};
