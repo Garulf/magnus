@@ -1,6 +1,7 @@
 #include "scene/lights.h"
 
 #include "core/hash.h"
+#include "log.h"
 #include "scene/game.h"
 
 namespace magnus
@@ -55,6 +56,9 @@ namespace magnus
 		const auto hash = MixHash(kLightHashSeed, reinterpret_cast<std::uintptr_t>(light.light.get()));
 		if (!entry.handle) {
 			entry.handle = runtime_.CreateLight(hash, position, *emitter);
+			const auto game = Describe(light);
+			log::debug("light: colour ({:.2f}, {:.2f}, {:.2f}) fade {:.2f} radius {:.0f}", game.color.x, game.color.y, game.color.z,
+				game.fade, game.radius);
 		} else if (entry.position != position || Differs(entry.emitter, *emitter)) {
 			runtime_.UpdateLight(entry.handle, hash, position, *emitter);
 		}

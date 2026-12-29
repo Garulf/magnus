@@ -52,7 +52,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
 {
 	static const auto settings = ReadSettings();
 	OpenLog(settings.verboseLog);
-	SKSE::Init(skse);
+	SKSE::Init(skse, { .log = false });
 	magnus::log::info("Magnus {}", magnus::version::kText);
 	if (REL::Module::IsVR()) {
 		magnus::log::error("Skyrim VR is not supported");
