@@ -65,6 +65,8 @@ namespace magnus
 			DecodedMesh              mesh;
 			std::vector<Surface>     surfaces;
 			std::uint64_t            meshHash{ 0 };
+			// Spreads the effects that rest over the frames.
+			std::uint64_t            turn{ 0 };
 		};
 
 		using GameBuffers = std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2>;
@@ -117,6 +119,7 @@ namespace magnus
 		void HideAndForget();
 		// Notes once in a verbose log why a shape is missing from the traced picture.
 		void Report(RE::BSTriShape& shape, std::string_view reason);
+		void ReportGlow(const RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property) const;
 		void LogProgress(std::chrono::duration<float, std::milli> walk);
 
 		// Ground keeps the weights of its textures in the mesh's vertex colours.
@@ -143,5 +146,6 @@ namespace magnus
 		std::uint64_t                                         nextUniqueMesh_{ 1 };
 		WorkBudget<Clock>                                     budget_;
 		std::size_t                                           waiting_{ 0 };
+		Clock::duration                                       animating_{};
 	};
 }

@@ -7,6 +7,7 @@
 #include <RE/B/BSLightingShaderMaterialHairTint.h>
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 
 namespace magnus
@@ -219,6 +220,7 @@ namespace magnus
 				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
 				hash = HashBytes(&*tint, sizeof(*tint), hash);
+			hash = MixHash(hash, WindowGlowHash(property));
 			if (const auto* alpha = geometry.alphaProperty.get())
 				hash = MixHash(hash, alpha->alphaFlags | static_cast<std::uint64_t>(alpha->alphaThreshold) << 16);
 			if (shape.GetType() == ShapeType::kSubIndexTriShape) {
@@ -303,6 +305,16 @@ namespace magnus
 			return look;
 		}
 
+		// Nobody sees a far waterfall miss a frame, and there can be hundreds of them.
+		std::uint64_t FramesBetweenMoves(const RE::BSTriShape& shape, Vec3 eye)
+		{
+			constexpr float kNear = 2000.0f;
+			constexpr float kFar = 6000.0f;
+			const Vec3      away = game::ToVec3(shape.worldBound.center) - eye;
+			const float     distance = std::sqrt(Dot(away, away)) - shape.worldBound.radius;
+			return distance < kNear ? 1 : distance < kFar ? 3 : 8;
+		}
+
 		std::uint64_t ContentHash(const DecodedMesh& mesh, std::span<const Surface> surfaces)
 		{
 			std::uint64_t hash = HashBytes(mesh.vertices.data(), mesh.vertices.size() * sizeof(SceneVertex));
@@ -352,6 +364,8 @@ namespace magnus
 		handsNow_.clear();
 		particlesNow_.clear();
 		waiting_ = 0;
+		animating_ = {};
+		materials_.PaintAgain();
 		budget_.Refill(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs)));
 		const auto start = Clock::now();
 		for (auto* root : roots)
@@ -371,7 +385,8 @@ namespace magnus
 	void ShapeTracker::LogProgress(std::chrono::duration<float, std::milli> walk)
 	{
 		if (settings_.verboseLog && frame_ % kLogEveryFrames == 0)
-			log::debug("walk: {} shapes, {} waiting for a mesh, {:.1f} ms", shapes_.size(), waiting_, walk.count());
+			log::debug("walk: {} shapes, {} waiting for a mesh, {:.1f} ms, effects {:.1f} ms of it", shapes_.size(), waiting_, walk.count(),
+				std::chrono::duration<float, std::milli>(animating_).count());
 	}
 
 	void ShapeTracker::Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded)
@@ -486,7 +501,10 @@ namespace magnus
 		}
 		if (auto* entry = Refresh(shape, IdentityOfEffect(shape, effect), false, [&](Entry& stale) { BuildEffect(stale, effect); })) {
 			Report(shape, "none, the effect is shown");
-			Animate(*entry, effect);
+			const auto start = Clock::now();
+			if ((frame_ + entry->effect->turn) % FramesBetweenMoves(shape, eye_) == 0)
+				Animate(*entry, effect);
+			animating_ += Clock::now() - start;
 			Place(*entry);
 		}
 	}
@@ -556,6 +574,17 @@ namespace magnus
 			runtime.alphaProperty ? runtime.alphaProperty->alphaFlags : 0, property ? property->alpha : -1.0f, property ? property->flags.underlying() : 0);
 	}
 
+	void ShapeTracker::ReportGlow(const RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property) const
+	{
+		if (!settings_.verboseLog || !property.flags.any(Flag::kOwnEmit, Flag::kExternalEmittance) || !property.emissiveColor)
+			return;
+		const auto& color = *property.emissiveColor;
+		const auto& center = shape.worldBound.center;
+		log::debug("glowing: '{}' at ({:.0f}, {:.0f}, {:.0f}), {:.2f} of ({:.2f}, {:.2f}, {:.2f}), own {}, external {}", shape.name.c_str() ? shape.name.c_str() : "",
+			center.x, center.y, center.z, property.emissiveMult, color.red, color.green, color.blue, property.flags.any(Flag::kOwnEmit),
+			property.flags.any(Flag::kExternalEmittance));
+	}
+
 	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh)
 	{
 		const auto& material = *MaterialOf(property);
@@ -611,6 +640,7 @@ namespace magnus
 
 		std::vector<Surface> surfaces;
 		surfaces.push_back({ std::move(indices), MaterialFor(property, mesh) });
+		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
@@ -687,7 +717,7 @@ namespace magnus
 		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
 		if (entry.mesh) {
 			auto rest = mesh.vertices;
-			entry.effect = std::make_unique<LiveEffect>(std::move(rest), std::move(mesh), std::move(surfaces), hash);
+			entry.effect = std::make_unique<LiveEffect>(std::move(rest), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_);
 		}
 	}
 

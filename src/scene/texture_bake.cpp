@@ -10,6 +10,7 @@
 #include <cstring>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace magnus
 {
@@ -257,24 +258,34 @@ void main(uint3 id : SV_DispatchThreadID)
 		if (FAILED(device.CreateTexture2D(&description, nullptr, &target)))
 			return nullptr;
 
-		ComPtr<ID3D11DeviceContext> context;
-		device.GetImmediateContext(&context);
-		const ComputeState restoreAfterwards(*context.Get());
-		context->CSSetShader(job.shader.compiled.Get(), nullptr, 0);
-		context->CSSetShaderResources(0, static_cast<UINT>(job.views.size()), job.views.data());
-		context->CSSetSamplers(0, 1, sampler_.GetAddressOf());
+		struct Level
+		{
+			ComPtr<ID3D11Buffer>              constants;
+			ComPtr<ID3D11UnorderedAccessView> output;
+		};
+		std::vector<Level> levels(job.levels);
 		for (UINT level = 0; level < job.levels; ++level) {
 			const auto                   input = inputOf(level);
 			const D3D11_BUFFER_DESC      inputLayout{ sizeof(input), D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
 			const D3D11_SUBRESOURCE_DATA inputData{ &input, 0, 0 };
 			const CD3D11_UNORDERED_ACCESS_VIEW_DESC levelOnly(D3D11_UAV_DIMENSION_TEXTURE2D, job.format, level);
-			ComPtr<ID3D11Buffer>              constants;
-			ComPtr<ID3D11UnorderedAccessView> output;
-			if (FAILED(device.CreateBuffer(&inputLayout, &inputData, &constants)) ||
-				FAILED(device.CreateUnorderedAccessView(target.Get(), &levelOnly, &output)))
+			if (FAILED(device.CreateBuffer(&inputLayout, &inputData, &levels[level].constants)) ||
+				FAILED(device.CreateUnorderedAccessView(target.Get(), &levelOnly, &levels[level].output)))
 				return nullptr;
-			context->CSSetConstantBuffers(0, 1, constants.GetAddressOf());
-			context->CSSetUnorderedAccessViews(0, 1, output.GetAddressOf(), nullptr);
+		}
+
+		ComPtr<ID3D11DeviceContext> context;
+		device.GetImmediateContext(&context);
+		// The runtime fills new textures and buffers in a command list of its own. Unless that is sent first, the shader
+		// works with ones that are still to be filled.
+		context->Flush();
+		const ComputeState restoreAfterwards(*context.Get());
+		context->CSSetShader(job.shader.compiled.Get(), nullptr, 0);
+		context->CSSetShaderResources(0, static_cast<UINT>(job.views.size()), job.views.data());
+		context->CSSetSamplers(0, 1, sampler_.GetAddressOf());
+		for (UINT level = 0; level < job.levels; ++level) {
+			context->CSSetConstantBuffers(0, 1, levels[level].constants.GetAddressOf());
+			context->CSSetUnorderedAccessViews(0, 1, levels[level].output.GetAddressOf(), nullptr);
 			context->Dispatch(GroupsFor(SizeAt(job.width, level)), GroupsFor(SizeAt(job.height, level)), 1);
 		}
 		return target;
@@ -301,6 +312,8 @@ void main(uint3 id : SV_DispatchThreadID)
 		if (!picture)
 			return nullptr;
 		const UINT first = FirstLevel(*picture);
+		log::debug("skin of {} x {}, {} levels, format {}, tint ({:.2f}, {:.2f}, {:.2f})", picture->Width, picture->Height, picture->MipLevels,
+			static_cast<int>(picture->Format), tone.tint.x, tone.tint.y, tone.tint.z);
 		const Job  job{ skin_, { &skin, tone.paint, tone.detail }, SizeAt(picture->Width, first), SizeAt(picture->Height, first), picture->MipLevels - first };
 		return Run(*device.Get(), job, [&](UINT level) {
 			return SkinInput{ tone.tint, first + level, tone.paint != nullptr, tone.detail != nullptr, SizeAt(job.width, level), SizeAt(job.height, level) };

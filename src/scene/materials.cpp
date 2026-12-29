@@ -21,7 +21,8 @@ namespace magnus
 
 		float EmissiveStrength(const RE::BSLightingShaderProperty& property)
 		{
-			if (!property.flags.any(Flag::kOwnEmit) || !property.emissiveColor)
+			// The game takes the first flag away from windows, which glow with the weather.
+			if (!property.flags.any(Flag::kOwnEmit, Flag::kExternalEmittance) || !property.emissiveColor)
 				return 0.0f;
 			const auto& color = *property.emissiveColor;
 			return std::max({ color.red, color.green, color.blue, 0.0f }) * std::max(property.emissiveMult, 0.0f);
@@ -32,6 +33,12 @@ namespace magnus
 	{
 		const auto feature = material.GetFeature();
 		return feature == Feature::kMultiTexLand || feature == Feature::kMultiTexLandLODBlend;
+	}
+
+	std::uint64_t WindowGlowHash(const RE::BSLightingShaderProperty& property)
+	{
+		constexpr float kSteps = 8.0f;
+		return property.flags.any(Flag::kExternalEmittance) ? static_cast<std::uint64_t>(std::clamp(EmissiveStrength(property) * kSteps, 0.0f, 1e6f)) : 0;
 	}
 
 	bool IsSkin(const RE::BSShaderMaterial& material)
@@ -100,8 +107,6 @@ namespace magnus
 				Import(static_cast<const RE::BSLightingShaderMaterialGlowmap&>(material).glowTexture.get(), TextureUse::kColor) :
 				description.albedo;
 			description.emissiveIntensity = description.emissive ? strength * settings_.glow : 0.0f;
-			log::debug("glow {:.2f} of ({:.2f}, {:.2f}, {:.2f}), glow map {}", property.emissiveMult, property.emissiveColor->red,
-				property.emissiveColor->green, property.emissiveColor->blue, glowMap);
 		}
 		return Share(std::move(description));
 	}
@@ -146,8 +151,7 @@ namespace magnus
 			return Import(plain, TextureUse::kColor);
 
 		const auto key = MixHash(MixHash(HashText("skin"), reinterpret_cast<std::uintptr_t>(game::TextureOf(plain))), SkinToneHash(material));
-		auto&      entry = textures_[key];
-		if (auto shared = entry.lock())
+		if (auto shared = textures_[key].lock())
 			return shared;
 
 		TextureBaker::SkinTone tone;
@@ -160,12 +164,9 @@ namespace magnus
 		}
 		log::debug("skin '{}': tint ({:.2f}, {:.2f}, {:.2f}), paint {}, detail {}", game::NameOf(plain), tone.tint.x, tone.tint.y, tone.tint.z,
 			tone.paint != nullptr, tone.detail != nullptr);
-		const auto baked = baker_.BakeSkin(*skin, tone);
-		if (!baked)
-			return Import(plain, TextureUse::kColor);
-		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));
-		entry = imported;
-		return imported;
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { skin, tone.paint, tone.detail },
+			[this, skin, tone] { return baker_.BakeSkin(*skin, tone); });
+		return painted ? painted : Import(plain, TextureUse::kColor);
 	}
 
 	TextureRef MaterialLibrary::ImportRoughness(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
@@ -185,15 +186,9 @@ namespace magnus
 
 		auto key = MixHash(HashText("roughness"), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
 		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(mask.range.shiny) } << 2 | mask.channel);
-		auto& entry = textures_[key];
-		if (auto shared = entry.lock())
+		if (auto shared = textures_[key].lock())
 			return shared;
-		const auto baked = baker_.BakeRoughness(*view, mask);
-		if (!baked)
-			return nullptr;
-		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kValues, 0);
-		entry = imported;
-		return imported;
+		return ImportPainted(key, TextureUse::kValues, 0, { view }, [this, view, mask] { return baker_.BakeRoughness(*view, mask); });
 	}
 
 	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
@@ -204,19 +199,15 @@ namespace magnus
 			return Import(effect.Picture(), TextureUse::kColor);
 
 		const TextureBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
-		auto key = MixHash(HashText(game::NameOf(effect.Picture())), HashText(game::NameOf(effect.Palette())));
+		auto key = MixHash(reinterpret_cast<std::uintptr_t>(game::TextureOf(effect.Picture())), reinterpret_cast<std::uintptr_t>(game::TextureOf(effect.Palette())));
 		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
 		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | std::uint64_t{ bands } << 2);
-		auto& entry = textures_[key];
-		if (auto shared = entry.lock())
+		if (auto shared = textures_[key].lock())
 			return shared;
 
-		const auto baked = baker_.BakePalette(*mask, *palette, lookup);
-		if (!baked)
-			return Import(effect.Picture(), TextureUse::kColor);
-		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));
-		entry = imported;
-		return imported;
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { mask, palette },
+			[this, mask, palette, lookup] { return baker_.BakePalette(*mask, *palette, lookup); });
+		return painted ? painted : Import(effect.Picture(), TextureUse::kColor);
 	}
 
 	MaterialRef MaterialLibrary::ForEffect(const EffectSource& effect, float vertexRed)
@@ -259,9 +250,37 @@ namespace magnus
 		return { ImportThroughPalette(effect, effect.PaletteRow(1.0f), banded ? kBands : 1), banded ? kBands : 0 };
 	}
 
+	TextureRef MaterialLibrary::ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint)
+	{
+		const auto painted = paint();
+		auto       imported = painted ? runtime_.ImportTexture(painted.Get(), key, use, maxSize) : nullptr;
+		if (!imported)
+			return nullptr;
+		textures_[key] = imported;
+		sources_[key] = sources;
+		fresh_.push_back({ imported, use, maxSize, frame_, std::move(sources), std::move(paint) });
+		return imported;
+	}
+
+	void MaterialLibrary::PaintAgain()
+	{
+		constexpr std::uint64_t kFramesToFill = 120;
+		constexpr int           kMostPerFrame = 4;
+		++frame_;
+		for (int i = 0; i < kMostPerFrame && !fresh_.empty() && frame_ - fresh_.front().paintedAt >= kFramesToFill; ++i) {
+			const auto fresh = std::move(fresh_.front());
+			fresh_.pop_front();
+			const auto texture = fresh.texture.lock();
+			const auto painted = texture ? fresh.paint() : nullptr;
+			if (painted)
+				runtime_.ReplacePicture(*texture, painted.Get(), fresh.use, fresh.maxSize);
+		}
+	}
+
 	void MaterialLibrary::ForgetUnused()
 	{
 		std::erase_if(materials_, [](const auto& entry) { return entry.second.expired(); });
 		std::erase_if(textures_, [](const auto& entry) { return entry.second.expired(); });
+		std::erase_if(sources_, [this](const auto& entry) { return !textures_.contains(entry.first); });
 	}
 }

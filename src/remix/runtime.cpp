@@ -201,6 +201,7 @@ namespace magnus
 		       magnus::Resolve(module, "remixapi_RenderD3D11", render) &&
 		       magnus::Resolve(module, "remixapi_PrepareD3D11TextureEx", prepareTexture) &&
 		       magnus::Resolve(module, "remixapi_ImportD3D11TextureEx", importTexture) &&
+		       magnus::Resolve(module, "remixapi_ReplaceD3D11TextureEx", replaceTexture) &&
 		       magnus::Resolve(module, "remixapi_ReleaseD3D11Texture", releaseTexture) &&
 		       magnus::Resolve(module, "remixapi_CreateRetainedInstance", createRetained) &&
 		       magnus::Resolve(module, "remixapi_UpdateRetainedInstances", updateRetained) &&
@@ -251,35 +252,54 @@ namespace magnus
 			return nullptr;
 		Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
 		device_->GetImmediateContext(&context);
+		// The runtime clears new textures in a command list of its own. Unless that is sent first, it wipes the copy.
+		context->Flush();
 		context->CopyResource(target.Get(), source);
 		return target;
 	}
 
-	TextureRef Runtime::ImportTexture(ID3D11Texture2D* source, std::uint64_t hash, TextureUse use, std::uint32_t maxSize)
+	Runtime::PreparedPicture Runtime::Prepare(ID3D11Texture2D* source, TextureUse use, std::uint32_t maxSize)
 	{
 		D3D11_TEXTURE2D_DESC description;
 		source->GetDesc(&description);
 		const auto import = ChooseImportFormat(description.Format, use);
 		if (import.format == DXGI_FORMAT_UNKNOWN || description.ArraySize != 1 || description.SampleDesc.Count != 1)
-			return nullptr;
+			return {};
 
-		Microsoft::WRL::ComPtr<ID3D11Texture2D> image = source;
-		const bool shaderOnly = description.BindFlags == D3D11_BIND_SHADER_RESOURCE && description.MiscFlags == 0 &&
+		PreparedPicture prepared{ .encoding = import.encoding, .image = source };
+		const bool      shaderOnly = description.BindFlags == D3D11_BIND_SHADER_RESOURCE && description.MiscFlags == 0 &&
 		                        description.CPUAccessFlags == 0 && description.Usage != D3D11_USAGE_STAGING;
 		if (!shaderOnly)
-			image = CopyForImport(source, description);
-		if (!image)
-			return nullptr;
+			prepared.image = CopyForImport(source, description);
+		if (!prepared.image || !Succeeded(exports_.prepareTexture(prepared.image.Get(), import.format, maxSize, &prepared.token)))
+			return {};
+		return prepared;
+	}
 
-		remixapi_D3D11TextureToken token = nullptr;
-		if (!Succeeded(exports_.prepareTexture(image.Get(), import.format, maxSize, &token)) || !token)
+	TextureRef Runtime::ImportTexture(ID3D11Texture2D* source, std::uint64_t hash, TextureUse use, std::uint32_t maxSize)
+	{
+		auto prepared = Prepare(source, use, maxSize);
+		if (!prepared.token)
 			return nullptr;
 		remixapi_TextureHandle handle = nullptr;
-		const auto             imported = exports_.importTexture(token, hash, import.encoding, &handle);
-		exports_.releaseTexture(token);
+		const auto             imported = exports_.importTexture(prepared.token, hash, prepared.encoding, &handle);
+		exports_.releaseTexture(prepared.token);
 		if (!Succeeded(imported) || !handle)
 			return nullptr;
-		return std::make_shared<Texture>(*this, handle, hash, source, std::move(image));
+		return std::make_shared<Texture>(*this, handle, hash, source, std::move(prepared.image));
+	}
+
+	void Runtime::ReplacePicture(Texture& texture, ID3D11Texture2D* source, TextureUse use, std::uint32_t maxSize)
+	{
+		auto prepared = Prepare(source, use, maxSize);
+		if (!prepared.token)
+			return;
+		const auto replaced = exports_.replaceTexture(prepared.token, texture.handle_, prepared.encoding);
+		exports_.releaseTexture(prepared.token);
+		if (!Succeeded(replaced))
+			return;
+		texture.source_ = source;
+		texture.imported_ = std::move(prepared.image);
 	}
 
 	MaterialRef Runtime::CreateMaterial(MaterialDescription description)

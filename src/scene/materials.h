@@ -9,7 +9,10 @@
 
 #include <RE/B/BSWaterShaderMaterial.h>
 
+#include <deque>
+#include <functional>
 #include <unordered_map>
+#include <vector>
 
 namespace magnus
 {
@@ -38,10 +41,27 @@ namespace magnus
 
 		ParticlePicture ForParticles(const EffectSource& effect);
 
+		// Once a frame. Repeats what was painted from the game's textures, which may not have been filled the first time.
+		void PaintAgain();
 		void ForgetUnused();
 
 	private:
+		using Sources = std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>;
+		using Painter = std::function<TextureBaker::Picture()>;
+
+		struct Fresh
+		{
+			std::weak_ptr<Texture> texture;
+			TextureUse             use;
+			std::uint32_t          maxSize;
+			std::uint64_t          paintedAt;
+			Sources                sources;
+			Painter                paint;
+		};
+
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
+		// The sources live as long as the texture, so that their addresses in its key name nothing else meanwhile.
+		TextureRef  ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint);
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
 		// Null for a surface that is equally dull all over.
@@ -54,9 +74,15 @@ namespace magnus
 		TextureBaker                                               baker_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Texture>>  textures_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Material>> materials_;
+		std::unordered_map<std::uint64_t, Sources>                 sources_;
+		std::deque<Fresh>                                          fresh_;
+		std::uint64_t                                              frame_{ 0 };
 	};
 
 	bool IsTerrain(const RE::BSShaderMaterial& material);
+
+	// Changes with the light of windows, which follows the weather and the hour.
+	std::uint64_t WindowGlowHash(const RE::BSLightingShaderProperty& property);
 
 	// Faces and bodies, whose textures are pale until the game colours them.
 	bool IsSkin(const RE::BSShaderMaterial& material);

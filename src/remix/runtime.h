@@ -46,6 +46,8 @@ namespace magnus
 		std::uint64_t  Hash() const { return hash_; }
 
 	private:
+		friend class Runtime;
+
 		Runtime&                                runtime_;
 		remixapi_TextureHandle                  handle_;
 		std::uint64_t                           hash_;
@@ -179,6 +181,8 @@ namespace magnus
 		static std::unique_ptr<Runtime> Attach(ID3D11Device* device);
 
 		TextureRef  ImportTexture(ID3D11Texture2D* source, std::uint64_t hash, TextureUse use, std::uint32_t maxSize);
+		// Shows another picture wherever the texture is used.
+		void        ReplacePicture(Texture& texture, ID3D11Texture2D* source, TextureUse use, std::uint32_t maxSize);
 		MaterialRef CreateMaterial(MaterialDescription description);
 		MeshRef     CreateMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
 		// Moves the vertices of a live mesh, which keeps its place in the renderer's history.
@@ -223,6 +227,7 @@ namespace magnus
 			PFN_remixapi_RenderD3D11              render;
 			PFN_remixapi_PrepareD3D11TextureEx    prepareTexture;
 			PFN_remixapi_ImportD3D11TextureEx     importTexture;
+			PFN_remixapi_ReplaceD3D11TextureEx    replaceTexture;
 			PFN_remixapi_ReleaseD3D11Texture      releaseTexture;
 			PFN_remixapi_CreateRetainedInstance   createRetained;
 			PFN_remixapi_UpdateRetainedInstances  updateRetained;
@@ -238,6 +243,15 @@ namespace magnus
 			MeshUpdate update, remixapi_MeshHandle& handle);
 		void FlushRetainedUpdates();
 
+		struct PreparedPicture
+		{
+			remixapi_D3D11TextureToken              token{ nullptr };
+			std::uint32_t                           encoding{ 0 };
+			Microsoft::WRL::ComPtr<ID3D11Texture2D> image;
+		};
+
+		// Without a token when the runtime cannot use the picture.
+		PreparedPicture                         Prepare(ID3D11Texture2D* source, TextureUse use, std::uint32_t maxSize);
 		Microsoft::WRL::ComPtr<ID3D11Texture2D> CopyForImport(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& description);
 
 		remixapi_Interface                           api_;
