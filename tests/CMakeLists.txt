@@ -10,6 +10,7 @@ add_executable(magnus_tests
 	main.cpp
 	alpha_state_test.cpp
 	effect_test.cpp
+	fog_test.cpp
 	gloss_test.cpp
 	copies_test.cpp
 	distant_land_test.cpp

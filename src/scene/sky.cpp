@@ -1,5 +1,6 @@
 #include "scene/sky.h"
 
+#include "core/fog.h"
 #include "log.h"
 #include "scene/game.h"
 
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace magnus
 {
@@ -76,6 +78,8 @@ namespace magnus
 			MoveSun(*sky);
 			MoveMoon(*sky);
 			ShowWeather(*sky);
+			if (!interior)
+				ShowFog(*sky);
 		}
 	}
 
@@ -87,10 +91,37 @@ namespace magnus
 			runtime_.SetGameValue("__sky.nightCompensation", interior ? "0" : "1");
 			runtime_.SetGameValue("__sky.exposureBias", std::format("{:.2f}", interior ? settings_.interiorExposure : 0.0f).c_str());
 		}
-		if (closed_ != closed)
-			runtime_.SetGameValue("__sky.settings", closed ? kNoDaylight : "");
+		if (interior)
+			AdjustSky(closed ? kNoDaylight : "");
 		interior_ = interior;
-		closed_ = closed;
+	}
+
+	void SkyBridge::AdjustSky(std::string settings)
+	{
+		if (skySettings_ == settings)
+			return;
+		runtime_.SetGameValue("__sky.settings", settings.c_str());
+		log::debug("sky settings {}", settings);
+		skySettings_ = std::move(settings);
+	}
+
+	void SkyBridge::ShowFog(const RE::Sky& sky)
+	{
+		using Color = RE::TESWeather::ColorTypes;
+		constexpr float kClearestAirMeters = 20000.0f;
+		constexpr float kFarthestClearMeters = 5.0f;
+		constexpr float kStepMeters = 10.0f;
+
+		const auto haze = settings_.fog ? MatchFog({ sky.fogNear, sky.fogFar, sky.fogPower, sky.fogClamp }) : std::nullopt;
+		if (!haze) {
+			AdjustSky({});
+			return;
+		}
+		const Vec3 light = game::ToVec3(sky.skyColor[Color::kSunlight]) + game::ToVec3(sky.skyColor[Color::kAmbient]);
+		const Vec3 tint = FogTint(game::ToVec3(sky.skyColor[Color::kFogFar]), light);
+		// The presets' own haze would add to the game's.
+		AdjustSky(std::format("fogVisibilityMeters={:.0f};fogNearFadeMeters={:.0f};fogTint={:.2f}, {:.2f}, {:.2f};aerosolDensity=base;fogAlbedo=base;",
+			std::round(std::clamp(haze->visibilityMeters, kStepMeters, kClearestAirMeters) / kStepMeters) * kStepMeters, std::min(haze->clearMeters, kFarthestClearMeters), tint.x, tint.y, tint.z));
 	}
 
 	void SkyBridge::ShowWeather(const RE::Sky& sky)

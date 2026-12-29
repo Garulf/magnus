@@ -31,6 +31,7 @@ namespace magnus
 
 		float sunRotationOffset{ 0.0f };
 		bool  closedInteriorsDark{ true };
+		bool  fog{ true };
 
 		float interiorExposure{ -1.5f };
 		bool  grade{ true };

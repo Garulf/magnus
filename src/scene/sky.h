@@ -7,6 +7,7 @@
 #include "game_headers.h"
 
 #include <optional>
+#include <string>
 
 namespace magnus
 {
@@ -23,6 +24,8 @@ namespace magnus
 		void ColorSun(Vec3 gameSunlight, float share);
 		void MoveMoon(const RE::Sky& sky);
 		void ShowWeather(const RE::Sky& sky);
+		void ShowFog(const RE::Sky& sky);
+		void AdjustSky(std::string settings);
 		void EnterPlace(bool interior, bool closed);
 
 		Runtime&                 runtime_;
@@ -34,7 +37,7 @@ namespace magnus
 		std::optional<bool>      interior_;
 		std::optional<Vec3>      sunTint_;
 		float                    sunTintShare_{ 0.0f };
-		std::optional<bool>      closed_;
+		std::optional<std::string> skySettings_;
 		const char*              weather_{ nullptr };
 	};
 }
