@@ -419,7 +419,7 @@ namespace magnus
 		exports_.drawRetained(origin);
 	}
 
-	void Runtime::SetCamera(const Camera& camera)
+	void Runtime::SetCamera(const Camera& camera, CameraOf what)
 	{
 		remixapi_CameraInfoParameterizedEXT lens{};
 		lens.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO_PARAMETERIZED_EXT;
@@ -435,8 +435,15 @@ namespace magnus
 		remixapi_CameraInfo info{};
 		info.sType = REMIXAPI_STRUCT_TYPE_CAMERA_INFO;
 		info.pNext = &lens;
-		info.type = REMIXAPI_CAMERA_TYPE_WORLD;
+		info.type = what == CameraOf::kHands ? REMIXAPI_CAMERA_TYPE_VIEW_MODEL : REMIXAPI_CAMERA_TYPE_WORLD;
 		api_.SetupCamera(&info);
+	}
+
+	void Runtime::Draw(const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	{
+		auto       blend = DescribeBlend(look);
+		const auto info = DescribeInstance(mesh, transform, look, &blend);
+		api_.DrawInstance(&info);
 	}
 
 	void Runtime::DrawSkinned(const Mesh& mesh, std::span<const Affine> bones, const Affine& transform, const InstanceLook& look)

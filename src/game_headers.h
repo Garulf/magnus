@@ -18,6 +18,7 @@
 #include <RE/B/BSShadowLight.h>
 #include <RE/B/BSSubIndexTriShape.h>
 #include <RE/B/BSTriShape.h>
+#include <RE/F/FirstPersonState.h>
 #include <RE/G/GridCellArray.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/L/LockpickingMenu.h>
@@ -34,6 +35,7 @@
 #include <RE/N/NiSkinPartition.h>
 #include <RE/N/NiSourceTexture.h>
 #include <RE/N/NiSwitchNode.h>
+#include <RE/P/PlayerCamera.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/R/Renderer.h>
 #include <RE/S/ShadowSceneNode.h>

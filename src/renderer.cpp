@@ -60,6 +60,25 @@ namespace magnus
 			camera.farPlane = frustum.fFar;
 			return camera;
 		}
+
+		// The point the game sees the player's hands from. Null while it does not draw them.
+		const RE::NiAVObject* HandsCamera()
+		{
+			const auto* camera = RE::PlayerCamera::GetSingleton();
+			const auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!camera || !camera->IsInFirstPerson() || !camera->currentState || !player || !player->Get3D(true))
+				return nullptr;
+			return static_cast<const RE::FirstPersonState*>(camera->currentState.get())->firstPersonCameraObj;
+		}
+
+		Camera DescribeForHands(Camera world)
+		{
+			constexpr float kNearest = 1.0f;
+			const auto&     views = RE::PlayerCamera::GetSingleton()->GetRuntimeData2();
+			world.verticalFov = HandsFovDegrees(world.verticalFov, views.worldFOV, views.firstPersonFOV);
+			world.nearPlane = kNearest;
+			return world;
+		}
 	}
 
 	Renderer::Session::Session(std::unique_ptr<Runtime> attached, const Settings& settings) :
@@ -103,13 +122,18 @@ namespace magnus
 		const Vec3  origin = session.origin.Follow(game::ToVec3(source.world.translate));
 
 		session.sky.Update();
-		// The first-person arms are drawn with a camera of their own.
+		// The game keeps the hands far from the player, for a camera of their own.
 		session.shapes.Update(scene, player->Get3D(true), game::ToVec3(source.world.translate));
+		const auto* hands = settings_.hands ? HandsCamera() : nullptr;
+		if (hands)
+			session.shapes.AddHands(*player->Get3D(true), game::ToVec3(source.world.translate) - game::ToVec3(hands->world.translate));
 
 		session.runtime->DrawRetained(ToTraced(origin));
 		const auto camera = Describe(source, origin);
 		session.runtime->SetCamera(camera);
-		session.shapes.DrawSkinned(origin);
+		if (hands)
+			session.runtime->SetCamera(DescribeForHands(camera), CameraOf::kHands);
+		session.shapes.DrawMoving(origin);
 		const auto view = game::ToGameTransform(source.world);
 		session.shapes.DrawParticles({ view.Column(0), view.Column(1), view.Column(2) }, origin);
 		session.lights.Draw(scene, origin);

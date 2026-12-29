@@ -36,8 +36,10 @@ namespace magnus
 
 		// Walks the scene below root, leaving out one branch. Some effects fade by the angle the eye sees them at.
 		void Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye);
-		// Draws the characters of the last update, relative to the origin.
-		void DrawSkinned(Vec3 origin);
+		// Adds the player's hands to the last update. The game keeps them elsewhere: they belong shift away from there.
+		void AddHands(RE::NiAVObject& hands, Vec3 shift);
+		// Draws the characters and hands of the last update, relative to the origin.
+		void DrawMoving(Vec3 origin);
 		// Draws the particles of the last update, relative to the origin.
 		void DrawParticles(const ViewAxes& view, Vec3 origin);
 		void Clear();
@@ -81,6 +83,14 @@ namespace magnus
 			Runtime::RetainedHandle       retained{ 0 };
 			Affine                        transform{};
 			bool                          visible{ false };
+			// Set for what the player holds in first person.
+			std::optional<Vec3>           handsShift;
+		};
+
+		struct Particles
+		{
+			RE::NiParticles* system{ nullptr };
+			Vec3             shift{};
 		};
 
 		using Clock = std::chrono::steady_clock;
@@ -99,7 +109,9 @@ namespace magnus
 		void   Animate(Entry& entry, const EffectSource& effect);
 		void Release(Entry& entry);
 		void Place(Entry& entry);
+		void DrawSkinned(const Entry& entry, Vec3 origin);
 		void RefreshFace(Entry& entry);
+		void VisitChildren(RE::NiAVObject& object, const RE::NiAVObject* excluded);
 		void HideAndForget();
 		// Notes once in a verbose log why a shape is missing from the traced picture.
 		void Report(RE::BSTriShape& shape, std::string_view reason);
@@ -118,7 +130,9 @@ namespace magnus
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
 		std::vector<Entry*>                                   skinnedNow_;
-		std::vector<RE::NiParticles*>                         particlesNow_;
+		std::vector<Entry*>                                   handsNow_;
+		std::vector<Particles>                                particlesNow_;
+		std::optional<Vec3>                                   handsShift_;
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};

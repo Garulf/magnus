@@ -65,6 +65,7 @@ namespace magnus
 			{ "scene.terrain", Bind(settings.terrain) },
 			{ "scene.water", Bind(settings.water) },
 			{ "scene.grass", Bind(settings.grass) },
+			{ "scene.hands", Bind(settings.hands) },
 			{ "scene.effects", Bind(settings.effects) },
 			{ "scene.particles", Bind(settings.particles) },
 			{ "scene.distantlod", Bind(settings.distantLod) },

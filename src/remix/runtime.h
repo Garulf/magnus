@@ -144,6 +144,13 @@ namespace magnus
 		float farPlane{ 100000.0f };
 	};
 
+	enum class CameraOf
+	{
+		kWorld,
+		// The player's own hands and what they hold, drawn before everything else.
+		kHands
+	};
+
 	enum class MeshUpdate
 	{
 		kCreate,
@@ -173,7 +180,9 @@ namespace magnus
 
 		// Positions of everything else in the frame are relative to this origin.
 		void DrawRetained(Vec3 tracedOrigin);
-		void SetCamera(const Camera& camera);
+		void SetCamera(const Camera& camera, CameraOf what = CameraOf::kWorld);
+		// Draws a mesh for this frame only.
+		void Draw(const Mesh& mesh, const Affine& transform, const InstanceLook& look);
 		void DrawSkinned(const Mesh& mesh, std::span<const Affine> bones, const Affine& transform, const InstanceLook& look);
 
 		// Drawn over the traced picture, relative to the origin and in the game's axes.

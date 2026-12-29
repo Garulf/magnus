@@ -46,4 +46,8 @@ namespace magnus
 	Vec3 MoonTint(Vec3 gameNightLight);
 
 	float VerticalFovDegrees(float frustumTop, float frustumBottom);
+
+	// The game sets the width of both views, for the world and for the player's hands. This is the height of the second,
+	// zoomed as much as the first.
+	float HandsFovDegrees(float worldVerticalFov, float worldSetting, float handsSetting);
 }

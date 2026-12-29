@@ -293,6 +293,13 @@ namespace magnus
 			return look;
 		}
 
+		InstanceLook LookNow(InstanceLook look, bool inHands)
+		{
+			if (inHands)
+				look.categories |= REMIXAPI_INSTANCE_CATEGORY_BIT_VIEW_MODEL;
+			return look;
+		}
+
 		std::uint64_t ContentHash(const DecodedMesh& mesh, std::span<const Surface> surfaces)
 		{
 			std::uint64_t hash = HashBytes(mesh.vertices.data(), mesh.vertices.size() * sizeof(SceneVertex));
@@ -320,6 +327,7 @@ namespace magnus
 			Release(entry);
 		shapes_.clear();
 		skinnedNow_.clear();
+		handsNow_.clear();
 		particlesNow_.clear();
 		particles_.Clear();
 		copies_.Clear();
@@ -338,10 +346,19 @@ namespace magnus
 		}
 		copies_.BeginFrame();
 		skinnedNow_.clear();
+		handsNow_.clear();
 		particlesNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
 		Visit(root, excluded);
 		HideAndForget();
+	}
+
+	void ShapeTracker::AddHands(RE::NiAVObject& hands, Vec3 shift)
+	{
+		handsShift_ = shift;
+		// The game hides the whole branch outside of its own drawing.
+		VisitChildren(hands, nullptr);
+		handsShift_.reset();
 	}
 
 	bool ShapeTracker::BudgetLeft() const
@@ -373,9 +390,14 @@ namespace magnus
 		}
 		if (auto* particles = object.AsParticlesGeom()) {
 			if (settings_.particles)
-				particlesNow_.push_back(particles);
+				particlesNow_.push_back({ particles, handsShift_.value_or(Vec3{}) });
 			return;
 		}
+		VisitChildren(object, excluded);
+	}
+
+	void ShapeTracker::VisitChildren(RE::NiAVObject& object, const RE::NiAVObject* excluded)
+	{
 		auto* node = object.AsNode();
 		if (!node)
 			return;
@@ -499,6 +521,7 @@ namespace magnus
 
 		auto& entry = found->second;
 		entry.lastSeen = frame_;
+		entry.handsShift = handsShift_;
 		if (!entry.mesh) {
 			Report(shape, "no mesh");
 			return nullptr;
@@ -670,7 +693,8 @@ namespace magnus
 	{
 		auto&      live = *entry.effect;
 		const auto before = HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex));
-		AnimateEffect(live.rest, effect.Now(), game::ToGameTransform(entry.shape->world).ApplyInverse(eye_), live.mesh.vertices);
+		const auto eye = eye_ - entry.handsShift.value_or(Vec3{});
+		AnimateEffect(live.rest, effect.Now(), game::ToGameTransform(entry.shape->world).ApplyInverse(eye), live.mesh.vertices);
 		if (HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex)) != before)
 			runtime_.RefreshMesh(live.meshHash, live.mesh, live.surfaces);
 	}
@@ -690,6 +714,13 @@ namespace magnus
 	void ShapeTracker::Place(Entry& entry)
 	{
 		RefreshFace(entry);
+		if (entry.handsShift) {
+			if (entry.visible)
+				runtime_.ShowRetained(entry.retained, false);
+			entry.visible = false;
+			handsNow_.push_back(&entry);
+			return;
+		}
 		const auto transform = ToTraced(game::ToGameTransform(entry.shape->world));
 		if (!entry.retained) {
 			entry.retained = runtime_.CreateRetained(*entry.mesh, transform, entry.look);
@@ -726,33 +757,42 @@ namespace magnus
 		runtime_.RefreshMesh(face.meshHash, face.mesh, face.surfaces);
 	}
 
-	void ShapeTracker::DrawSkinned(Vec3 origin)
+	void ShapeTracker::DrawMoving(Vec3 origin)
 	{
 		for (auto* entry : skinnedNow_) {
-			const auto* skin = SkinOf(*entry->shape);
-			if (!skin)
-				continue;
 			RefreshFace(*entry);
-
-			const auto count = std::min<std::uint32_t>(skin->skinData->GetBoneCount(), REMIXAPI_INSTANCE_INFO_MAX_BONES_COUNT);
-			pose_.assign(count, Affine{});
-			for (std::uint32_t i = 0; i < count; ++i) {
-				const auto* world = skin->boneWorldTransforms[i];
-				if (!world)
-					continue;
-				auto bone = game::ToGameTransform(*world);
-				bone.translation = bone.translation - origin;
-				pose_[i] = ToAffine(bone * game::ToGameTransform(skin->skinData->GetBoneDataSkinToBone(i)));
-			}
-			runtime_.DrawSkinned(*entry->mesh, pose_, TracedAxes(), entry->look);
+			DrawSkinned(*entry, origin - entry->handsShift.value_or(Vec3{}));
 		}
+		for (const auto* entry : handsNow_) {
+			auto place = game::ToGameTransform(entry->shape->world);
+			place.translation = place.translation + *entry->handsShift - origin;
+			runtime_.Draw(*entry->mesh, ToTraced(place), LookNow(entry->look, true));
+		}
+	}
+
+	void ShapeTracker::DrawSkinned(const Entry& entry, Vec3 origin)
+	{
+		const auto* skin = SkinOf(*entry.shape);
+		if (!skin)
+			return;
+		const auto count = std::min<std::uint32_t>(skin->skinData->GetBoneCount(), REMIXAPI_INSTANCE_INFO_MAX_BONES_COUNT);
+		pose_.assign(count, Affine{});
+		for (std::uint32_t i = 0; i < count; ++i) {
+			const auto* world = skin->boneWorldTransforms[i];
+			if (!world)
+				continue;
+			auto bone = game::ToGameTransform(*world);
+			bone.translation = bone.translation - origin;
+			pose_[i] = ToAffine(bone * game::ToGameTransform(skin->skinData->GetBoneDataSkinToBone(i)));
+		}
+		runtime_.DrawSkinned(*entry.mesh, pose_, TracedAxes(), LookNow(entry.look, entry.handsShift.has_value()));
 	}
 
 	void ShapeTracker::DrawParticles(const ViewAxes& view, Vec3 origin)
 	{
 		particles_.BeginFrame();
-		for (auto* system : particlesNow_)
-			particles_.Draw(*system, view, origin);
+		for (const auto& [system, shift] : particlesNow_)
+			particles_.Draw(*system, view, origin - shift);
 	}
 
 	void ShapeTracker::HideAndForget()

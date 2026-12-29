@@ -76,4 +76,13 @@ namespace magnus
 	{
 		return (std::atan(frustumTop) - std::atan(frustumBottom)) * kDegrees;
 	}
+
+	float HandsFovDegrees(float worldVerticalFov, float worldSetting, float handsSetting)
+	{
+		const auto usable = [](float degrees) { return degrees > 1.0f && degrees < 179.0f; };
+		if (!usable(worldVerticalFov) || !usable(worldSetting) || !usable(handsSetting))
+			return worldVerticalFov;
+		const auto slope = [](float degrees) { return std::tan(degrees / kDegrees / 2.0f); };
+		return 2.0f * kDegrees * std::atan(slope(worldVerticalFov) * slope(handsSetting) / slope(worldSetting));
+	}
 }

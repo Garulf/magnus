@@ -75,3 +75,10 @@ TEST_CASE("the vertical field of view comes from the frustum's slopes")
 {
 	CHECK(VerticalFovDegrees(1.0f, -1.0f) == doctest::Approx(90.0f));
 }
+
+TEST_CASE("the hands keep their own field of view and follow the world's zoom")
+{
+	CHECK(HandsFovDegrees(50.0f, 80.0f, 80.0f) == doctest::Approx(50.0f));
+	CHECK(HandsFovDegrees(90.0f, 90.0f, 60.0f) == doctest::Approx(60.0f));
+	CHECK(HandsFovDegrees(50.0f, 0.0f, 80.0f) == doctest::Approx(50.0f));
+}

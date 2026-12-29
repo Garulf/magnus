@@ -62,6 +62,7 @@ namespace
 		bool                     thirdPerson{ false };
 		// Films while the player turns once around.
 		std::chrono::seconds     film{ 0s };
+		bool                     drawn{ false };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
@@ -71,6 +72,8 @@ namespace
 		{ "village_morning", "", { "set gamehour to 8" }, 12s },
 		{ "village_third_person", "", {}, 8s, true, 10s },
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
+		// A steel sword and a torch, by day.
+		{ "village_hands", "", { "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true },
 	};
 	const std::vector<Stop> kInn{
 		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
@@ -140,6 +143,7 @@ namespace
 				WaitForShaders(swapChain);
 				break;
 			case Phase::kSettle:
+				DrawWeapon();
 				if (Elapsed() >= stops_[stop_].settle)
 					FinishStop(swapChain);
 				break;
@@ -261,7 +265,16 @@ namespace
 				auto* camera = RE::PlayerCamera::GetSingleton();
 				thirdPerson ? camera->ForceThirdPerson() : camera->ForceFirstPerson();
 			});
+			drawn_ = !stop.drawn;
 			Enter(Phase::kSettle);
+		}
+
+		void DrawWeapon()
+		{
+			if (drawn_ || Elapsed() < 3s)
+				return;
+			drawn_ = true;
+			SKSE::GetTaskInterface()->AddTask([] { RE::PlayerCharacter::GetSingleton()->DrawWeaponMagicHands(true); });
 		}
 
 		void LogFrameTimes()
@@ -341,6 +354,7 @@ namespace
 		std::size_t             stop_{ 0 };
 		const RE::TESObjectCELL* travelledFrom_{ nullptr };
 		float                   firstHeading_{ 0.0f };
+		bool                    drawn_{ true };
 		std::unique_ptr<magnus::tools::Recorder> recorder_;
 		bool                    ready_;
 	};
