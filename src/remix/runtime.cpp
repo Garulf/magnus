@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <utility>
 
 namespace magnus
@@ -108,6 +109,24 @@ namespace magnus
 			return info;
 		}
 
+		remixapi_MaterialInfoLayersEXT DescribeCoverings(std::span<const Covering> coverings)
+		{
+			remixapi_MaterialInfoLayersEXT info{};
+			info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_LAYERS_EXT;
+			info.bodySize = sizeof(info) - offsetof(remixapi_MaterialInfoLayersEXT, bodySize);
+			info.revision = 1;
+			info.flags = REMIXAPI_MATERIAL_LAYERS_FLAG_WEIGHTED_SUM;
+			info.layerCount = static_cast<std::uint32_t>(std::min(coverings.size(), std::size(info.layers)));
+			for (std::uint32_t i = 0; i < info.layerCount; ++i) {
+				auto& layer = info.layers[i];
+				layer.albedo.texture = coverings[i].albedo ? coverings[i].albedo->Hash() : 0;
+				layer.normal.texture = coverings[i].normal ? coverings[i].normal->Hash() : 0;
+				layer.maskSource = REMIXAPI_LAYER_MASK_VERTEX_WEIGHT;
+				layer.maskChannel = i;
+			}
+			return info;
+		}
+
 		struct SphereLight
 		{
 			SphereLight(std::uint64_t hash, Vec3 position, const SphereEmitter& emitter)
@@ -151,6 +170,10 @@ namespace magnus
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
+		for (const auto& covering : coverings) {
+			hash = MixHash(hash, covering.albedo ? covering.albedo->Hash() : 0);
+			hash = MixHash(hash, covering.normal ? covering.normal->Hash() : 0);
+		}
 		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u));
 	}
 
@@ -295,6 +318,12 @@ namespace magnus
 			const auto& medium = *description.water;
 			translucent.transmittanceColor = { medium.transmittance.x, medium.transmittance.y, medium.transmittance.z };
 			translucent.transmittanceMeasurementDistance = medium.distance;
+		}
+
+		remixapi_MaterialInfoLayersEXT layers = DescribeCoverings(description.coverings);
+		if (layers.layerCount > 0) {
+			layers.pNext = opaque.pNext;
+			opaque.pNext = &layers;
 		}
 
 		const auto pathOf = [](const TextureRef& texture) { return texture ? texture->Path() : L""; };

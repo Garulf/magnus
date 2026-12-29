@@ -27,7 +27,7 @@ namespace magnus
 		MaterialLibrary(Runtime& runtime, const Settings& settings);
 
 		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
-		MaterialRef ForTerrainLayer(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
+		MaterialRef ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers);
 
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);
 
@@ -42,6 +42,7 @@ namespace magnus
 
 	private:
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
+		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		MaterialRef Share(MaterialDescription description);
 

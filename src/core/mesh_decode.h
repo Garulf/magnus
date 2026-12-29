@@ -74,7 +74,14 @@ namespace magnus
 
 	void FillMissingNormals(std::vector<SceneVertex>& vertices, std::span<const std::uint32_t> indices);
 
-	// One index list per terrain layer; each triangle goes to the layer that covers most of it.
-	std::array<std::vector<std::uint32_t>, kTerrainLayers> SplitByDominantLayer(
-		std::span<const std::uint32_t> indices, std::span<const TerrainWeights> weights);
+	// The ground textures of one patch of land: the first lies under the others, which each have a channel of the
+	// vertex colours for their weight.
+	inline constexpr std::size_t kMostBlendedLayers = 5;
+	using BlendedLayers = std::vector<std::size_t>;
+
+	// The layers that show anywhere on the patch, in the game's order. Without room for all, the faintest is left out.
+	BlendedLayers LayersToBlend(std::span<const TerrainWeights> weights);
+
+	// Writes each vertex's weights for the layers above the first into its colour, red first. The first takes the rest.
+	void StoreWeights(const BlendedLayers& layers, std::span<const TerrainWeights> weights, std::span<SceneVertex> vertices);
 }

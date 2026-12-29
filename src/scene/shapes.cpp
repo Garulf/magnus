@@ -547,22 +547,14 @@ namespace magnus
 			runtime.alphaProperty ? runtime.alphaProperty->alphaFlags : 0, property ? property->alpha : -1.0f, property ? property->flags.underlying() : 0);
 	}
 
-	std::vector<Surface> ShapeTracker::SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
-		std::vector<std::uint32_t> indices)
+	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh)
 	{
-		const auto&          material = *MaterialOf(property);
-		std::vector<Surface> surfaces;
-		if (IsTerrain(material) && !mesh.terrainWeights.empty()) {
-			const auto& terrain = static_cast<const RE::BSLightingShaderMaterialLandscape&>(material);
-			auto        layers = SplitByDominantLayer(indices, mesh.terrainWeights);
-			for (std::size_t layer = 0; layer < layers.size(); ++layer) {
-				if (!layers[layer].empty())
-					surfaces.push_back({ std::move(layers[layer]), materials_.ForTerrainLayer(terrain, layer) });
-			}
-		} else {
-			surfaces.push_back({ std::move(indices), materials_.For(property, material) });
-		}
-		return surfaces;
+		const auto& material = *MaterialOf(property);
+		if (!IsTerrain(material) || mesh.terrainWeights.empty())
+			return materials_.For(property, material);
+		const auto layers = LayersToBlend(mesh.terrainWeights);
+		StoreWeights(layers, mesh.terrainWeights, mesh.vertices);
+		return materials_.ForTerrain(static_cast<const RE::BSLightingShaderMaterialLandscape&>(material), layers);
 	}
 
 	MeshRef ShapeTracker::ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces)
@@ -608,7 +600,8 @@ namespace magnus
 			return;
 		FillMissingNormals(mesh.vertices, indices);
 
-		auto surfaces = SplitSurfaces(property, mesh, std::move(indices));
+		std::vector<Surface> surfaces;
+		surfaces.push_back({ std::move(indices), MaterialFor(property, mesh) });
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);

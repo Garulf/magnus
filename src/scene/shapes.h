@@ -117,9 +117,9 @@ namespace magnus
 		void Report(RE::BSTriShape& shape, std::string_view reason);
 		bool BudgetLeft() const;
 
-		std::vector<Surface> SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
-			std::vector<std::uint32_t> indices);
-		MeshRef              ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
+		// Ground keeps the weights of its textures in the mesh's vertex colours.
+		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh);
+		MeshRef     ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
 
 		Runtime&                                              runtime_;
 		const Settings&                                       settings_;

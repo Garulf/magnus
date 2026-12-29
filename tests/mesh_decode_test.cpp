@@ -159,12 +159,38 @@ TEST_CASE("missing normals point out of the game's front faces")
 	CHECK(vertices[0].normal[0] == 1.0f);
 }
 
-TEST_CASE("terrain triangles go to the layer that covers most of them")
+TEST_CASE("only ground textures that show somewhere are blended")
 {
-	const std::uint32_t  indices[]{ 0, 1, 2, 1, 2, 3 };
-	const TerrainWeights weights[]{ { 255 }, { 200, 55 }, { 0, 255 }, { 0, 0, 0, 0, 0, 255 } };
-	const auto           layers = SplitByDominantLayer(indices, weights);
-	CHECK(layers[0] == std::vector<std::uint32_t>{ 0, 1, 2 });
-	CHECK(layers[1] == std::vector<std::uint32_t>{ 1, 2, 3 });
-	CHECK(layers[5].empty());
+	const TerrainWeights weights[]{ { 255 }, { 200, 0, 55 }, { 0, 0, 0, 0, 0, 255 } };
+	CHECK(LayersToBlend(weights) == BlendedLayers{ 0, 2, 5 });
+	CHECK(LayersToBlend({}) == BlendedLayers{ 0 });
+}
+
+TEST_CASE("a patch with six ground textures loses the faintest")
+{
+	const TerrainWeights weights[]{ { 50, 60, 10, 40, 45, 50 } };
+	CHECK(LayersToBlend(weights) == BlendedLayers{ 0, 1, 3, 4, 5 });
+}
+
+TEST_CASE("the vertex colours carry the weights of the textures above the first")
+{
+	const TerrainWeights weights[]{ { 255 }, { 0, 0, 255 }, { 55, 0, 100, 0, 0, 100 }, {} };
+	SceneVertex          vertices[4]{};
+	StoreWeights({ 0, 2, 5 }, weights, vertices);
+	CHECK(vertices[0].color == 0x00000000u);
+	CHECK(vertices[1].color == 0x00FF0000u);
+	CHECK(vertices[2].color == 0x00646400u);
+	CHECK(vertices[3].color == 0x00000000u);
+
+	const TerrainWeights strong[]{ { 0, 0, 0, 0, 0, 80 } };
+	StoreWeights({ 0, 1, 2, 3, 5 }, strong, { vertices, 1 });
+	CHECK(vertices[0].color == 0xFF000000u);
+}
+
+TEST_CASE("the weights left after dropping a texture still cover the ground")
+{
+	const TerrainWeights weights[]{ { 0, 100, 55, 100 } };
+	SceneVertex          vertices[1]{};
+	StoreWeights({ 1, 3 }, weights, vertices);
+	CHECK(vertices[0].color == 0x007F0000u);
 }

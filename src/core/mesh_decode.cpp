@@ -222,19 +222,36 @@ namespace magnus
 			StoreVector(vertices[i].normal, Normalize(sums[i], { 0, 0, 1 }));
 	}
 
-	std::array<std::vector<std::uint32_t>, kTerrainLayers> SplitByDominantLayer(
-		std::span<const std::uint32_t> indices, std::span<const TerrainWeights> weights)
+	BlendedLayers LayersToBlend(std::span<const TerrainWeights> weights)
 	{
-		std::array<std::vector<std::uint32_t>, kTerrainLayers> layers;
-		for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
-			std::array<unsigned, kTerrainLayers> coverage{};
-			for (std::size_t k = 0; k < 3; ++k) {
-				for (std::size_t layer = 0; layer < kTerrainLayers; ++layer)
-					coverage[layer] += weights[indices[i + k]][layer];
-			}
-			const auto dominant = std::ranges::max_element(coverage) - coverage.begin();
-			layers[dominant].insert(layers[dominant].end(), { indices[i], indices[i + 1], indices[i + 2] });
+		std::array<std::uint64_t, kTerrainLayers> totals{};
+		for (const auto& vertex : weights) {
+			for (std::size_t layer = 0; layer < kTerrainLayers; ++layer)
+				totals[layer] += vertex[layer];
 		}
+		BlendedLayers layers;
+		for (std::size_t layer = 0; layer < kTerrainLayers; ++layer) {
+			if (totals[layer] > 0)
+				layers.push_back(layer);
+		}
+		if (layers.size() > kMostBlendedLayers)
+			layers.erase(std::ranges::min_element(layers, {}, [&](std::size_t layer) { return totals[layer]; }));
+		if (layers.empty())
+			layers.push_back(0);
 		return layers;
+	}
+
+	void StoreWeights(const BlendedLayers& layers, std::span<const TerrainWeights> weights, std::span<SceneVertex> vertices)
+	{
+		constexpr std::array<unsigned, kMostBlendedLayers - 1> kChannelShifts{ 16, 8, 0, 24 };
+		for (std::size_t i = 0; i < std::min(weights.size(), vertices.size()); ++i) {
+			std::uint32_t sum = 0;
+			for (const auto layer : layers)
+				sum += weights[i][layer];
+			std::uint32_t color = 0;
+			for (std::size_t above = 1; sum > 0 && above < layers.size(); ++above)
+				color |= weights[i][layers[above]] * 255u / sum << kChannelShifts[above - 1];
+			vertices[i].color = color;
+		}
 	}
 }

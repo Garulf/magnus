@@ -53,6 +53,13 @@ namespace magnus
 	};
 	using TextureRef = std::shared_ptr<Texture>;
 
+	// Lies over a material as thickly as one channel of the vertex colours says: the first in red, then green, blue, alpha.
+	struct Covering
+	{
+		TextureRef albedo;
+		TextureRef normal;
+	};
+
 	struct MaterialDescription
 	{
 		TextureRef albedo;
@@ -66,6 +73,7 @@ namespace magnus
 		bool       clampV{ false };
 		// Makes the material a clear volume with moving waves, which uses only the normal texture.
 		std::optional<WaterMedium> water{};
+		std::vector<Covering>      coverings{};
 
 		std::uint64_t Hash() const;
 	};

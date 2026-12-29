@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <ranges>
 
 namespace magnus
 {
@@ -87,15 +88,25 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	MaterialRef MaterialLibrary::ForTerrainLayer(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer)
+	Covering MaterialLibrary::ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer)
 	{
 		const auto* diffuse = layer == 0 ? material.diffuseTexture.get() : material.landscapeDiffuseTexture[layer - 1].get();
 		const auto* normal = layer == 0 ? material.normalTexture.get() : material.landscapeNormalTexture[layer - 1].get();
+		return { Import(diffuse, TextureUse::kColor), Import(normal, TextureUse::kNormal) };
+	}
+
+	MaterialRef MaterialLibrary::ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers)
+	{
+		const auto ground = ImportGround(material, layers.front());
 
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
-		description.albedo = Import(diffuse, TextureUse::kColor);
-		description.normal = Import(normal, TextureUse::kNormal);
+		description.albedo = ground.albedo;
+		description.normal = ground.normal;
+		for (const auto layer : layers | std::views::drop(1)) {
+			auto covering = ImportGround(material, layer);
+			description.coverings.push_back(covering.albedo ? std::move(covering) : ground);
+		}
 		return Share(std::move(description));
 	}
 
