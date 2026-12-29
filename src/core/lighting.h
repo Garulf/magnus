@@ -23,13 +23,13 @@ namespace magnus
 	// Nothing for lights that add no light, including the negative ones the game uses to darken places.
 	std::optional<SphereEmitter> MatchSphere(const GameLight& light, float intensity);
 
-	struct SunAngles
+	struct SkyAngles
 	{
 		float elevationDegrees{ 0.0f };
 		float rotationDegrees{ 0.0f };
 	};
 
-	SunAngles SunAnglesFrom(Vec3 directionToSun, float rotationOffsetDegrees);
+	SkyAngles SkyAnglesFrom(Vec3 direction, float rotationOffsetDegrees);
 
 	struct DayTimes
 	{
@@ -41,6 +41,9 @@ namespace magnus
 	// By day the place of the game's sun. At night the game parks its sun near the horizon, so the path
 	// goes on below the ground from west to east instead.
 	Vec3 DirectionToSun(Vec3 gameSun, const DayTimes& times);
+
+	// The tint of the game's night light at even brightness, so that it colours the moonlight without dimming it.
+	Vec3 MoonTint(Vec3 gameNightLight);
 
 	float VerticalFovDegrees(float frustumTop, float frustumBottom);
 }

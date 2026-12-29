@@ -295,7 +295,7 @@ namespace
 
 	void SetSun(Runtime& runtime, Vec3 toSun)
 	{
-		const auto angles = SunAnglesFrom(toSun, 0.0f);
+		const auto angles = SkyAnglesFrom(toSun, 0.0f);
 		runtime.SetOption("rtx.atmosphere.sunElevation", angles.elevationDegrees);
 		runtime.SetOption("rtx.atmosphere.sunRotation", angles.rotationDegrees);
 	}

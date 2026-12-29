@@ -40,11 +40,11 @@ TEST_CASE("lights that cannot shine are left out")
 
 TEST_CASE("the sun's angles follow its direction")
 {
-	CHECK(SunAnglesFrom({ 0, 0, 1 }, 0).elevationDegrees == doctest::Approx(90.0f));
-	CHECK(SunAnglesFrom({ 1, 0, -1 }, 0).elevationDegrees == doctest::Approx(-45.0f));
-	CHECK(SunAnglesFrom({ 0, 1, 0 }, 0).rotationDegrees == doctest::Approx(90.0f));
-	CHECK(SunAnglesFrom({ 0, -1, 0 }, 0).rotationDegrees == doctest::Approx(270.0f));
-	CHECK(SunAnglesFrom({ 1, 0, 0 }, 30).rotationDegrees == doctest::Approx(330.0f));
+	CHECK(SkyAnglesFrom({ 0, 0, 1 }, 0).elevationDegrees == doctest::Approx(90.0f));
+	CHECK(SkyAnglesFrom({ 1, 0, -1 }, 0).elevationDegrees == doctest::Approx(-45.0f));
+	CHECK(SkyAnglesFrom({ 0, 1, 0 }, 0).rotationDegrees == doctest::Approx(90.0f));
+	CHECK(SkyAnglesFrom({ 0, -1, 0 }, 0).rotationDegrees == doctest::Approx(270.0f));
+	CHECK(SkyAnglesFrom({ 1, 0, 0 }, 30).rotationDegrees == doctest::Approx(330.0f));
 }
 
 TEST_CASE("the sun is the game's by day and passes under the ground at night")
@@ -57,6 +57,18 @@ TEST_CASE("the sun is the game's by day and passes under the ground at night")
 	CHECK(dusk.x == doctest::Approx(-1.0f));
 	const Vec3 dawn = DirectionToSun(gameSun, { 7.0f, 7.0f, 19.0f });
 	CHECK(dawn.x == doctest::Approx(1.0f));
+}
+
+TEST_CASE("the moon takes the colour of the night light but not its brightness")
+{
+	const Vec3 dim = MoonTint({ 0.1f, 0.2f, 0.3f });
+	const Vec3 bright = MoonTint({ 0.2f, 0.4f, 0.6f });
+	CHECK(dim.x == doctest::Approx(bright.x));
+	CHECK(dim.z == doctest::Approx(bright.z));
+	CHECK(dim.z > dim.y);
+	CHECK(0.2126f * dim.x + 0.7152f * dim.y + 0.0722f * dim.z == doctest::Approx(1.0f));
+	CHECK(MoonTint({ 0, 0, 0 }) == Vec3{ 1, 1, 1 });
+	CHECK(MoonTint({ 0, 0, 1 }).z == doctest::Approx(4.0f));
 }
 
 TEST_CASE("the vertical field of view comes from the frustum's slopes")

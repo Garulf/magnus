@@ -17,6 +17,9 @@ namespace magnus
 		constexpr float kMinEmitterRadius = 0.5f;
 		constexpr float kDisplayGamma = 2.2f;
 
+		constexpr float kDarkestNightLight = 1e-5f;
+		constexpr float kStrongestTint = 4.0f;
+
 		// Skyrim lights in display space, the path tracer in linear light.
 		float ToLinear(float channel)
 		{
@@ -41,12 +44,12 @@ namespace magnus
 		return SphereEmitter{ radius, linear * scale };
 	}
 
-	SunAngles SunAnglesFrom(Vec3 toSun, float rotationOffsetDegrees)
+	SkyAngles SkyAnglesFrom(Vec3 direction, float rotationOffsetDegrees)
 	{
-		float rotation = std::fmod(std::atan2(toSun.y, toSun.x) * kDegrees - rotationOffsetDegrees, 360.0f);
+		float rotation = std::fmod(std::atan2(direction.y, direction.x) * kDegrees - rotationOffsetDegrees, 360.0f);
 		if (rotation < 0.0f)
 			rotation += 360.0f;
-		return { std::atan2(toSun.z, std::hypot(toSun.x, toSun.y)) * kDegrees, rotation };
+		return { std::atan2(direction.z, std::hypot(direction.x, direction.y)) * kDegrees, rotation };
 	}
 
 	Vec3 DirectionToSun(Vec3 gameSun, const DayTimes& times)
@@ -62,6 +65,16 @@ namespace magnus
 		const float sinceSunset = std::fmod(times.hour - times.sunset + kHours, kHours);
 		const float angle = std::numbers::pi_v<float> * (night > 0.0f ? std::clamp(sinceSunset / night, 0.0f, 1.0f) : 0.0f);
 		return Normalize({ -std::cos(angle), 0.0f, -std::sin(angle) }, kZenith);
+	}
+
+	Vec3 MoonTint(Vec3 gameNightLight)
+	{
+		const Vec3  linear{ ToLinear(gameNightLight.x), ToLinear(gameNightLight.y), ToLinear(gameNightLight.z) };
+		const float luminance = 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
+		if (!std::isfinite(luminance) || luminance <= kDarkestNightLight)
+			return { 1, 1, 1 };
+		const auto tint = [luminance](float channel) { return std::min(channel / luminance, kStrongestTint); };
+		return { tint(linear.x), tint(linear.y), tint(linear.z) };
 	}
 
 	float VerticalFovDegrees(float frustumTop, float frustumBottom)

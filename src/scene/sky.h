@@ -20,12 +20,16 @@ namespace magnus
 
 	private:
 		void MoveSun(RE::Sky& sky);
+		void MoveMoon(const RE::Sky& sky);
 		void ShowWeather(const RE::Sky& sky);
 		void EnterPlace(bool interior, bool closed);
 
 		Runtime&                 runtime_;
 		const Settings&          settings_;
-		std::optional<SunAngles> sun_;
+		std::optional<SkyAngles> sun_;
+		std::optional<SkyAngles> moon_;
+		std::optional<bool>      moonUp_;
+		std::optional<Vec3>      moonTint_;
 		std::optional<bool>      interior_;
 		std::optional<bool>      closed_;
 		const char*              weather_{ nullptr };
