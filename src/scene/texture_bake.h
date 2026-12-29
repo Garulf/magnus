@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/geometry.h"
+#include "core/gloss.h"
 
 #include <d3d11.h>
 #include <wrl/client.h>
@@ -35,9 +36,17 @@ namespace magnus
 			ID3D11ShaderResourceView* detail{ nullptr };
 		};
 
-		// Both give null when the graphics card refuses, and leave the game's own graphics state as it was.
+		// Which channel of a picture says how glossy a surface is.
+		struct GlossMask
+		{
+			std::uint32_t channel{ 0 };
+			GlossRange    range{};
+		};
+
+		// These give null when the graphics card refuses, and leave the game's own graphics state as it was.
 		Picture BakePalette(ID3D11ShaderResourceView& mask, ID3D11ShaderResourceView& palette, const Lookup& lookup);
 		Picture BakeSkin(ID3D11ShaderResourceView& skin, const SkinTone& tone);
+		Picture BakeRoughness(ID3D11ShaderResourceView& picture, const GlossMask& mask);
 
 	private:
 		struct Shader
@@ -56,6 +65,7 @@ namespace magnus
 			UINT                                     width;
 			UINT                                     height;
 			UINT                                     levels;
+			DXGI_FORMAT                              format{ DXGI_FORMAT_R8G8B8A8_UNORM };
 		};
 
 		// Asks for the shader's input at each level of the picture.
@@ -65,9 +75,11 @@ namespace magnus
 
 		static const char* const kPaletteSource;
 		static const char* const kSkinSource;
+		static const char* const kRoughnessSource;
 
 		Shader                                     palette_{ "palette", kPaletteSource };
 		Shader                                     skin_{ "skin", kSkinSource };
+		Shader                                     roughness_{ "roughness", kRoughnessSource };
 		Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
 	};
 }

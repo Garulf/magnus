@@ -90,6 +90,7 @@ namespace magnus
 		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
+		description.roughnessMap = ImportRoughness(property, material);
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
 
@@ -163,6 +164,34 @@ namespace magnus
 		if (!baked)
 			return Import(plain, TextureUse::kColor);
 		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize));
+		entry = imported;
+		return imported;
+	}
+
+	TextureRef MaterialLibrary::ImportRoughness(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
+	{
+		constexpr std::uint32_t kRed = 0;
+		constexpr std::uint32_t kAlpha = 3;
+		if (!settings_.gloss || !property.flags.any(Flag::kSpecular) || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects, Flag::kLODLandscape))
+			return nullptr;
+
+		// Skin has its mask in a texture of its own, since its normal maps are of another kind.
+		const bool                    separate = property.flags.any(Flag::kModelSpaceNormals);
+		const auto*                   picture = separate ? material.specularBackLightingTexture.get() : material.normalTexture.get();
+		auto*                         view = game::ViewOf(picture);
+		const TextureBaker::GlossMask mask{ separate ? kRed : kAlpha, GlossFrom(material.specularPower, settings_.roughness) };
+		if (!view || !mask.range.Varies())
+			return nullptr;
+
+		auto key = MixHash(HashText("roughness"), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
+		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(mask.range.shiny) } << 2 | mask.channel);
+		auto& entry = textures_[key];
+		if (auto shared = entry.lock())
+			return shared;
+		const auto baked = baker_.BakeRoughness(*view, mask);
+		if (!baked)
+			return nullptr;
+		auto imported = runtime_.ImportTexture(baked.Get(), key, TextureUse::kValues, 0);
 		entry = imported;
 		return imported;
 	}

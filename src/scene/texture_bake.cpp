@@ -42,12 +42,21 @@ namespace magnus
 		};
 		static_assert(sizeof(SkinInput) % 16 == 0);
 
+		struct RoughnessInput
+		{
+			std::uint32_t level;
+			std::uint32_t channel;
+			float         dull;
+			float         shiny;
+		};
+		static_assert(sizeof(RoughnessInput) % 16 == 0);
+
 		ComPtr<ID3DBlob> Compile(const char* name, const char* source)
 		{
 			const auto module = LoadLibraryW(L"d3dcompiler_47.dll");
 			const auto compile = module ? std::bit_cast<pD3DCompile>(GetProcAddress(module, "D3DCompile")) : nullptr;
 			if (!compile) {
-				log::error("d3dcompiler_47.dll did not load, flames and skin keep the colours of their plain textures");
+				log::error("d3dcompiler_47.dll did not load, flames, skin and metal keep the look of their plain textures");
 				return nullptr;
 			}
 			ComPtr<ID3DBlob> code;
@@ -106,12 +115,12 @@ namespace magnus
 			return bands > 1 ? std::min(mask.MipLevels, static_cast<UINT>(std::bit_width(mask.Height))) : mask.MipLevels;
 		}
 
-		// Faces have a picture each, so they are kept small enough for a whole village.
-		UINT FirstSkinLevel(const D3D11_TEXTURE2D_DESC& skin)
+		// Pictures written here are not compressed and there are many, so they are kept small enough for a whole village.
+		UINT FirstLevel(const D3D11_TEXTURE2D_DESC& picture)
 		{
-			constexpr UINT kLargestSkin = 1024;
+			constexpr UINT kLargest = 1024;
 			UINT           level = 0;
-			while (level + 1 < skin.MipLevels && SizeAt(std::max(skin.Width, skin.Height), level) > kLargestSkin)
+			while (level + 1 < picture.MipLevels && SizeAt(std::max(picture.Width, picture.Height), level) > kLargest)
 				++level;
 			return level;
 		}
@@ -194,6 +203,26 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 )";
 
+	const char* const TextureBaker::kRoughnessSource = R"(
+Texture2D<float4>        picture : register(t0);
+RWTexture2D<unorm float> target : register(u0);
+
+cbuffer Mask : register(b0)
+{
+	uint  level;
+	uint  channel;
+	float dull;
+	float shiny;
+};
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+	const float4 texel = picture.Load(int3(id.xy, level));
+	target[id.xy] = lerp(dull, shiny, channel == 3 ? texel.a : texel.r);
+}
+)";
+
 	bool TextureBaker::Prepare(ID3D11Device& device, Shader& shader)
 	{
 		if (!sampler_) {
@@ -221,7 +250,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		description.Height = job.height;
 		description.MipLevels = job.levels;
 		description.ArraySize = 1;
-		description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		description.Format = job.format;
 		description.SampleDesc.Count = 1;
 		description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 		Picture target;
@@ -238,7 +267,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			const auto                   input = inputOf(level);
 			const D3D11_BUFFER_DESC      inputLayout{ sizeof(input), D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
 			const D3D11_SUBRESOURCE_DATA inputData{ &input, 0, 0 };
-			const CD3D11_UNORDERED_ACCESS_VIEW_DESC levelOnly(D3D11_UAV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R8G8B8A8_UNORM, level);
+			const CD3D11_UNORDERED_ACCESS_VIEW_DESC levelOnly(D3D11_UAV_DIMENSION_TEXTURE2D, job.format, level);
 			ComPtr<ID3D11Buffer>              constants;
 			ComPtr<ID3D11UnorderedAccessView> output;
 			if (FAILED(device.CreateBuffer(&inputLayout, &inputData, &constants)) ||
@@ -271,10 +300,25 @@ void main(uint3 id : SV_DispatchThreadID)
 		const auto picture = DescribePicture(skin);
 		if (!picture)
 			return nullptr;
-		const UINT first = FirstSkinLevel(*picture);
+		const UINT first = FirstLevel(*picture);
 		const Job  job{ skin_, { &skin, tone.paint, tone.detail }, SizeAt(picture->Width, first), SizeAt(picture->Height, first), picture->MipLevels - first };
 		return Run(*device.Get(), job, [&](UINT level) {
 			return SkinInput{ tone.tint, first + level, tone.paint != nullptr, tone.detail != nullptr, SizeAt(job.width, level), SizeAt(job.height, level) };
+		});
+	}
+
+	TextureBaker::Picture TextureBaker::BakeRoughness(ID3D11ShaderResourceView& picture, const GlossMask& mask)
+	{
+		ComPtr<ID3D11Device> device;
+		picture.GetDevice(&device);
+		const auto source = DescribePicture(picture);
+		if (!source)
+			return nullptr;
+		const UINT first = FirstLevel(*source);
+		const Job  job{ roughness_, { &picture, nullptr, nullptr }, SizeAt(source->Width, first), SizeAt(source->Height, first), source->MipLevels - first,
+			DXGI_FORMAT_R8_UNORM };
+		return Run(*device.Get(), job, [&](UINT level) {
+			return RoughnessInput{ first + level, mask.channel, mask.range.dull, mask.range.shiny };
 		});
 	}
 }

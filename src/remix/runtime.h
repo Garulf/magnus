@@ -25,7 +25,9 @@ namespace magnus
 	enum class TextureUse
 	{
 		kColor,
-		kNormal
+		kNormal,
+		// One channel of plain numbers.
+		kValues
 	};
 
 	class Runtime;
@@ -65,6 +67,8 @@ namespace magnus
 		TextureRef albedo;
 		TextureRef normal;
 		TextureRef emissive;
+		// Takes the place of the even roughness.
+		TextureRef roughnessMap;
 		float      emissiveIntensity{ 0.0f };
 		float      roughness{ 0.8f };
 		// How much of the albedo the scene's light falls on. An effect that only shines has 0.

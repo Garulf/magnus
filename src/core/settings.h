@@ -22,6 +22,7 @@ namespace magnus
 
 		bool  vertexColors{ true };
 		float roughness{ 0.8f };
+		bool  gloss{ true };
 		float glow{ 0.125f };
 		int   maxTextureSize{ 2048 };
 

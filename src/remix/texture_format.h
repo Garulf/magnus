@@ -44,6 +44,10 @@ namespace magnus
 			if (use == TextureUse::kNormal)
 				return { DXGI_FORMAT_BC5_UNORM, encoding };
 			return {};
+		case DXGI_FORMAT_R8_UNORM:
+			if (use == TextureUse::kValues)
+				return { DXGI_FORMAT_R8_UNORM, encoding };
+			return {};
 		default:
 			return {};
 		}
