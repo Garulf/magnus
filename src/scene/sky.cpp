@@ -113,6 +113,10 @@ namespace magnus
 		runtime_.SetOption("rtx.atmosphere.sunElevation", angles.elevationDegrees);
 		runtime_.SetOption("rtx.atmosphere.sunRotation", angles.rotationDegrees);
 		log::debug("sun at {:.1f} up, {:.1f} around, hour {:.2f}", angles.elevationDegrees, angles.rotationDegrees, sky.currentGameHour);
+		if (const auto* light = sky.sun->light.get()) {
+			const auto lit = SkyAnglesFrom(game::ToVec3(light->GetDirectionalLightRuntimeData().worldDir) * -1.0f, settings_.sunRotationOffset);
+			log::debug("the game's sunlight comes from {:.1f} up, {:.1f} around", lit.elevationDegrees, lit.rotationDegrees);
+		}
 		sun_ = angles;
 	}
 

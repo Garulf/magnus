@@ -26,6 +26,7 @@
 #include <RE/M/MapMenu.h>
 #include <RE/N/NiAlphaProperty.h>
 #include <RE/N/NiCamera.h>
+#include <RE/N/NiDirectionalLight.h>
 #include <RE/N/NiLight.h>
 #include <RE/N/NiRTTI.h>
 #include <RE/N/NiSkinData.h>
