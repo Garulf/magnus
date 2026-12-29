@@ -27,6 +27,8 @@ namespace magnus
 		void ShowFog(const RE::Sky& sky);
 		void AdjustSky(std::string settings);
 		void EnterPlace(bool interior, bool closed);
+		void Expose(float stops);
+		void ColorShade(Vec3 tint, float amount);
 
 		Runtime&                 runtime_;
 		const Settings&          settings_;
@@ -37,6 +39,9 @@ namespace magnus
 		std::optional<bool>      interior_;
 		std::optional<Vec3>      sunTint_;
 		float                    sunTintShare_{ 0.0f };
+		std::optional<Vec3>      shadeTint_;
+		float                    shadeAmount_{ 0.0f };
+		std::optional<float>     exposure_;
 		std::optional<std::string> skySettings_;
 		const char*              weather_{ nullptr };
 	};

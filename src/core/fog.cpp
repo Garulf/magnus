@@ -1,5 +1,7 @@
 #include "core/fog.h"
 
+#include "core/color.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,7 +12,6 @@ namespace magnus
 		constexpr float kUnitsPerMeter = 70.0f;
 		// Koschmieder: contrast is down to 2 percent after this many optical depths.
 		constexpr float kDepthsToInvisible = 3.912f;
-		constexpr float kThinnestLight = 0.02f;
 		constexpr float kDarkestColor = 1e-4f;
 	}
 
@@ -27,11 +28,10 @@ namespace magnus
 		return Haze{ kDepthsToInvisible * halfway / kUnitsPerMeter / -std::log(1.0f - hidden), std::max(fog.start, 0.0f) / kUnitsPerMeter };
 	}
 
-	Vec3 FogTint(Vec3 fogColor, Vec3 light)
+	Vec3 FogTint(Vec3 fogColor)
 	{
-		const Vec3  own{ fogColor.x / std::max(light.x, kThinnestLight), fogColor.y / std::max(light.y, kThinnestLight),
-			fogColor.z / std::max(light.z, kThinnestLight) };
-		const float brightest = std::max({ own.x, own.y, own.z });
-		return std::isfinite(brightest) && brightest > kDarkestColor ? own * (1.0f / brightest) : Vec3{ 1, 1, 1 };
+		const Vec3  linear = ToLinear(fogColor);
+		const float brightest = std::max({ linear.x, linear.y, linear.z });
+		return std::isfinite(brightest) && brightest > kDarkestColor ? linear * (1.0f / brightest) : Vec3{ 1, 1, 1 };
 	}
 }

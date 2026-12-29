@@ -53,6 +53,12 @@ namespace magnus
 		return std::clamp(std::min(times.hour - times.sunrise, times.sunset - times.hour) / kHoursToFollow, 0.0f, 1.0f);
 	}
 
+	float NightShare(const DayTimes& times)
+	{
+		constexpr float kHoursToDark = 1.0f;
+		return std::clamp(std::max(times.sunrise - times.hour, times.hour - times.sunset) / kHoursToDark, 0.0f, 1.0f);
+	}
+
 	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times)
 	{
 		constexpr float kHours = 24.0f;

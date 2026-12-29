@@ -72,6 +72,15 @@ TEST_CASE("the sun leaves the horizon with its disc and reaches the sunlight's p
 	CHECK(early.x == doctest::Approx(early.z));
 }
 
+TEST_CASE("night comes within the hour after sunset and leaves in the hour before sunrise")
+{
+	CHECK(NightShare({ 12.0f, 7.0f, 19.0f }) == doctest::Approx(0.0f));
+	CHECK(NightShare({ 19.5f, 7.0f, 19.0f }) == doctest::Approx(0.5f));
+	CHECK(NightShare({ 23.0f, 7.0f, 19.0f }) == doctest::Approx(1.0f));
+	CHECK(NightShare({ 2.0f, 7.0f, 19.0f }) == doctest::Approx(1.0f));
+	CHECK(NightShare({ 6.75f, 7.0f, 19.0f }) == doctest::Approx(0.25f));
+}
+
 TEST_CASE("sunlight that comes from below or nowhere leaves the sun at its disc")
 {
 	CHECK(DirectionToSun({ .disc = { 3, 0, 4 }, .light = { 0, 0, -1 } }, { 12.0f, 7.0f, 19.0f }).z == doctest::Approx(0.8f));

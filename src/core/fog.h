@@ -25,6 +25,6 @@ namespace magnus
 	// Agrees with the game's fog where that has risen halfway. Nothing for a game without fog.
 	std::optional<Haze> MatchFog(const GameFog& fog);
 
-	// The game's fog colour without the light that shines on it, its brightest channel at 1.
-	Vec3 FogTint(Vec3 fogColor, Vec3 light);
+	// The game's fog colour as linear light, its brightest channel at 1.
+	Vec3 FogTint(Vec3 fogColor);
 }

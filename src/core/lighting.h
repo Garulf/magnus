@@ -49,6 +49,9 @@ namespace magnus
 	// How far the sun follows the game's light and not its disc: 0 at sunrise, sunset and night, 1 from an hour into the day.
 	float SunlightShare(const DayTimes& times);
 
+	// 0 while the sun is up, 1 from an hour after sunset to an hour before sunrise.
+	float NightShare(const DayTimes& times);
+
 	// By day the place of the game's sun. At night the game parks its sun near the horizon, so the path
 	// goes on below the ground from west to east instead.
 	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times);

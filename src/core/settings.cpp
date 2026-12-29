@@ -82,6 +82,8 @@ namespace magnus
 			{ "sky.fog", Bind(settings.fog) },
 			{ "picture.grade", Bind(settings.grade) },
 			{ "picture.interiorexposure", Bind(settings.interiorExposure, -8.0f, 8.0f) },
+			{ "picture.dayexposure", Bind(settings.dayExposure, -8.0f, 8.0f) },
+			{ "picture.nightexposure", Bind(settings.nightExposure, -8.0f, 8.0f) },
 		};
 
 		std::string section;

@@ -78,8 +78,12 @@ namespace magnus
 			MoveSun(*sky);
 			MoveMoon(*sky);
 			ShowWeather(*sky);
-			if (!interior)
+			if (!interior) {
 				ShowFog(*sky);
+				const float night = NightShare(ReadDayTimes(*sky));
+				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
+				ColorShade(TintOf(game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient])), 1.0f);
+			}
 		}
 	}
 
@@ -89,11 +93,32 @@ namespace magnus
 			runtime_.SetGameValue("__sky.interior", interior ? "1" : "0");
 			// Exposure darkens a night, but a dim room should not turn into one.
 			runtime_.SetGameValue("__sky.nightCompensation", interior ? "0" : "1");
-			runtime_.SetGameValue("__sky.exposureBias", std::format("{:.2f}", interior ? settings_.interiorExposure : 0.0f).c_str());
 		}
-		if (interior)
+		if (interior) {
 			AdjustSky(closed ? kNoDaylight : "");
+			Expose(settings_.interiorExposure);
+			ColorShade({ 1, 1, 1 }, 0.0f);
+		}
 		interior_ = interior;
+	}
+
+	void SkyBridge::Expose(float stops)
+	{
+		if (exposure_ && std::fabs(stops - *exposure_) < kSmallestTintStep)
+			return;
+		runtime_.SetGameValue("__sky.exposureBias", std::format("{:.2f}", stops).c_str());
+		log::debug("exposure {:.2f} stops", stops);
+		exposure_ = stops;
+	}
+
+	void SkyBridge::ColorShade(Vec3 tint, float amount)
+	{
+		if (shadeTint_ && !Differs(tint, *shadeTint_) && shadeAmount_ == amount)
+			return;
+		runtime_.SetGameValue("__sky.shadeLight", std::format("{:.3f} {:.3f} {:.3f} {:.1f}", tint.x, tint.y, tint.z, amount).c_str());
+		log::debug("shade tint ({:.2f}, {:.2f}, {:.2f}), amount {:.1f}", tint.x, tint.y, tint.z, amount);
+		shadeTint_ = tint;
+		shadeAmount_ = amount;
 	}
 
 	void SkyBridge::AdjustSky(std::string settings)
@@ -117,8 +142,7 @@ namespace magnus
 			AdjustSky({});
 			return;
 		}
-		const Vec3 light = game::ToVec3(sky.skyColor[Color::kSunlight]) + game::ToVec3(sky.skyColor[Color::kAmbient]);
-		const Vec3 tint = FogTint(game::ToVec3(sky.skyColor[Color::kFogFar]), light);
+		const Vec3 tint = FogTint(game::ToVec3(sky.skyColor[Color::kFogFar]));
 		// The presets' own haze would add to the game's.
 		AdjustSky(std::format("fogVisibilityMeters={:.0f};fogNearFadeMeters={:.0f};fogTint={:.2f}, {:.2f}, {:.2f};aerosolDensity=base;fogAlbedo=base;",
 			std::round(std::clamp(haze->visibilityMeters, kStepMeters, kClearestAirMeters) / kStepMeters) * kStepMeters, std::min(haze->clearMeters, kFarthestClearMeters), tint.x, tint.y, tint.z));
