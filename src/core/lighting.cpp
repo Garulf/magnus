@@ -18,7 +18,7 @@ namespace magnus
 		constexpr float kEmitterFraction = 0.025f;
 		constexpr float kMinEmitterRadius = 0.5f;
 
-		constexpr float kDarkestNightLight = 1e-5f;
+		constexpr float kDarkestLight = 1e-5f;
 		constexpr float kStrongestTint = 4.0f;
 	}
 
@@ -47,14 +47,23 @@ namespace magnus
 		return { std::atan2(direction.z, std::hypot(direction.x, direction.y)) * kDegrees, rotation };
 	}
 
-	Vec3 DirectionToSun(Vec3 gameSun, const DayTimes& times)
+	float SunlightShare(const DayTimes& times)
+	{
+		constexpr float kHoursToFollow = 1.0f;
+		return std::clamp(std::min(times.hour - times.sunrise, times.sunset - times.hour) / kHoursToFollow, 0.0f, 1.0f);
+	}
+
+	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times)
 	{
 		constexpr float kHours = 24.0f;
 		constexpr Vec3  kZenith{ 0, 0, 1 };
 
 		const bool day = times.hour > times.sunrise && times.hour < times.sunset;
-		if (day)
-			return Normalize(gameSun, kZenith);
+		if (day) {
+			const Vec3  disc = Normalize(sun.disc, kZenith);
+			const float share = sun.light.z > 0.0f ? SunlightShare(times) : 0.0f;
+			return Normalize(disc * (1.0f - share) + Normalize(sun.light, disc) * share, kZenith);
+		}
 
 		const float night = kHours - (times.sunset - times.sunrise);
 		const float sinceSunset = std::fmod(times.hour - times.sunset + kHours, kHours);
@@ -62,11 +71,11 @@ namespace magnus
 		return Normalize({ -std::cos(angle), 0.0f, -std::sin(angle) }, kZenith);
 	}
 
-	Vec3 MoonTint(Vec3 gameNightLight)
+	Vec3 TintOf(Vec3 gameLight)
 	{
-		const Vec3  linear = ToLinear(gameNightLight);
+		const Vec3  linear = ToLinear(gameLight);
 		const float luminance = 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
-		if (!std::isfinite(luminance) || luminance <= kDarkestNightLight)
+		if (!std::isfinite(luminance) || luminance <= kDarkestLight)
 			return { 1, 1, 1 };
 		const auto tint = [luminance](float channel) { return std::min(channel / luminance, kStrongestTint); };
 		return { tint(linear.x), tint(linear.y), tint(linear.z) };

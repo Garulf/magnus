@@ -20,6 +20,7 @@ namespace magnus
 
 	private:
 		void MoveSun(RE::Sky& sky);
+		void ColorSun(Vec3 gameSunlight, float share);
 		void MoveMoon(const RE::Sky& sky);
 		void ShowWeather(const RE::Sky& sky);
 		void EnterPlace(bool interior, bool closed);
@@ -31,6 +32,8 @@ namespace magnus
 		std::optional<bool>      moonUp_;
 		std::optional<Vec3>      moonTint_;
 		std::optional<bool>      interior_;
+		std::optional<Vec3>      sunTint_;
+		float                    sunTintShare_{ 0.0f };
 		std::optional<bool>      closed_;
 		const char*              weather_{ nullptr };
 	};

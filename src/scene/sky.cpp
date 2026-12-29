@@ -106,18 +106,31 @@ namespace magnus
 	{
 		if (!sky.currentClimate || !sky.sun || !sky.sun->root)
 			return;
-		const auto direction = DirectionToSun(game::ToVec3(sky.sun->root->local.translate), ReadDayTimes(sky));
-		const auto angles = SkyAnglesFrom(direction, settings_.sunRotationOffset);
+		const auto  times = ReadDayTimes(sky);
+		const auto* light = sky.sun->light.get();
+		GameSun     sun{ .disc = game::ToVec3(sky.sun->root->local.translate) };
+		if (light) {
+			sun.light = game::ToVec3(light->GetDirectionalLightRuntimeData().worldDir) * -1.0f;
+			ColorSun(game::ToVec3(light->GetLightRuntimeData().diffuse), SunlightShare(times));
+		}
+		const auto angles = SkyAnglesFrom(DirectionToSun(sun, times), settings_.sunRotationOffset);
 		if (sun_ && !Moved(*sun_, angles))
 			return;
 		runtime_.SetOption("rtx.atmosphere.sunElevation", angles.elevationDegrees);
 		runtime_.SetOption("rtx.atmosphere.sunRotation", angles.rotationDegrees);
 		log::debug("sun at {:.1f} up, {:.1f} around, hour {:.2f}", angles.elevationDegrees, angles.rotationDegrees, sky.currentGameHour);
-		if (const auto* light = sky.sun->light.get()) {
-			const auto lit = SkyAnglesFrom(game::ToVec3(light->GetDirectionalLightRuntimeData().worldDir) * -1.0f, settings_.sunRotationOffset);
-			log::debug("the game's sunlight comes from {:.1f} up, {:.1f} around", lit.elevationDegrees, lit.rotationDegrees);
-		}
 		sun_ = angles;
+	}
+
+	void SkyBridge::ColorSun(Vec3 gameSunlight, float share)
+	{
+		const Vec3 tint = TintOf(gameSunlight);
+		if (sunTint_ && !Differs(tint, *sunTint_) && std::fabs(share - sunTintShare_) < kSmallestTintStep)
+			return;
+		runtime_.SetGameValue("__sky.sunLight", std::format("{:.3f} {:.3f} {:.3f} {:.3f}", tint.x, tint.y, tint.z, share).c_str());
+		log::debug("sunlight tint ({:.2f}, {:.2f}, {:.2f}), share {:.2f}", tint.x, tint.y, tint.z, share);
+		sunTint_ = tint;
+		sunTintShare_ = share;
 	}
 
 	void SkyBridge::MoveMoon(const RE::Sky& sky)
@@ -145,7 +158,7 @@ namespace magnus
 			moon_ = angles;
 		}
 
-		const Vec3 tint = MoonTint(game::ToVec3(sky.sun->light->GetLightRuntimeData().diffuse));
+		const Vec3 tint = TintOf(game::ToVec3(sky.sun->light->GetLightRuntimeData().diffuse));
 		if (!moonTint_ || Differs(tint, *moonTint_)) {
 			runtime_.SetOption("rtx.atmosphere.moon0.color", std::format("{:.3f}, {:.3f}, {:.3f}", tint.x, tint.y, tint.z).c_str());
 			moonTint_ = tint;

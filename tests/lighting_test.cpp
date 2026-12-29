@@ -47,28 +47,47 @@ TEST_CASE("the sun's angles follow its direction")
 	CHECK(SkyAnglesFrom({ 1, 0, 0 }, 30).rotationDegrees == doctest::Approx(330.0f));
 }
 
-TEST_CASE("the sun is the game's by day and passes under the ground at night")
+TEST_CASE("the sun shines from where the game's sunlight comes from by day and passes under the ground at night")
 {
-	const Vec3 gameSun{ 300, 0, 400 };
-	CHECK(DirectionToSun(gameSun, { 10.0f, 7.0f, 19.0f }).z == doctest::Approx(0.8f));
-	CHECK(DirectionToSun(gameSun, { 1.0f, 7.0f, 19.0f }).z == doctest::Approx(-1.0f));
+	const GameSun sun{ .disc = { 300, 0, 30 }, .light = { 3, 0, 4 } };
+	CHECK(DirectionToSun(sun, { 10.0f, 7.0f, 19.0f }).z == doctest::Approx(0.8f));
+	CHECK(DirectionToSun(sun, { 1.0f, 7.0f, 19.0f }).z == doctest::Approx(-1.0f));
 
-	const Vec3 dusk = DirectionToSun(gameSun, { 19.0f, 7.0f, 19.0f });
+	const Vec3 dusk = DirectionToSun(sun, { 19.0f, 7.0f, 19.0f });
 	CHECK(dusk.x == doctest::Approx(-1.0f));
-	const Vec3 dawn = DirectionToSun(gameSun, { 7.0f, 7.0f, 19.0f });
+	const Vec3 dawn = DirectionToSun(sun, { 7.0f, 7.0f, 19.0f });
 	CHECK(dawn.x == doctest::Approx(1.0f));
 }
 
-TEST_CASE("the moon takes the colour of the night light but not its brightness")
+TEST_CASE("the sun leaves the horizon with its disc and reaches the sunlight's place within the hour")
 {
-	const Vec3 dim = MoonTint({ 0.1f, 0.2f, 0.3f });
-	const Vec3 bright = MoonTint({ 0.2f, 0.4f, 0.6f });
+	const GameSun sun{ .disc = { 1, 0, 0 }, .light = { 0, 0, 1 } };
+	CHECK(SunlightShare({ 7.0f, 7.0f, 19.0f }) == doctest::Approx(0.0f));
+	CHECK(SunlightShare({ 7.5f, 7.0f, 19.0f }) == doctest::Approx(0.5f));
+	CHECK(SunlightShare({ 12.0f, 7.0f, 19.0f }) == doctest::Approx(1.0f));
+	CHECK(SunlightShare({ 18.75f, 7.0f, 19.0f }) == doctest::Approx(0.25f));
+	CHECK(SunlightShare({ 2.0f, 7.0f, 19.0f }) == doctest::Approx(0.0f));
+
+	const Vec3 early = DirectionToSun(sun, { 7.5f, 7.0f, 19.0f });
+	CHECK(early.x == doctest::Approx(early.z));
+}
+
+TEST_CASE("sunlight that comes from below or nowhere leaves the sun at its disc")
+{
+	CHECK(DirectionToSun({ .disc = { 3, 0, 4 }, .light = { 0, 0, -1 } }, { 12.0f, 7.0f, 19.0f }).z == doctest::Approx(0.8f));
+	CHECK(DirectionToSun({ .disc = { 3, 0, 4 }, .light = {} }, { 12.0f, 7.0f, 19.0f }).z == doctest::Approx(0.8f));
+}
+
+TEST_CASE("a tint keeps the colour of a light but not its brightness")
+{
+	const Vec3 dim = TintOf({ 0.1f, 0.2f, 0.3f });
+	const Vec3 bright = TintOf({ 0.2f, 0.4f, 0.6f });
 	CHECK(dim.x == doctest::Approx(bright.x));
 	CHECK(dim.z == doctest::Approx(bright.z));
 	CHECK(dim.z > dim.y);
 	CHECK(0.2126f * dim.x + 0.7152f * dim.y + 0.0722f * dim.z == doctest::Approx(1.0f));
-	CHECK(MoonTint({ 0, 0, 0 }) == Vec3{ 1, 1, 1 });
-	CHECK(MoonTint({ 0, 0, 1 }).z == doctest::Approx(4.0f));
+	CHECK(TintOf({ 0, 0, 0 }) == Vec3{ 1, 1, 1 });
+	CHECK(TintOf({ 0, 0, 1 }).z == doctest::Approx(4.0f));
 }
 
 TEST_CASE("the vertical field of view comes from the frustum's slopes")

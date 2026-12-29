@@ -38,12 +38,23 @@ namespace magnus
 		float sunset{ 19.0f };
 	};
 
+	// Directions to the disc the game draws and to where its light comes from. The light stands higher than the disc, so
+	// that a low sun still shines over the mountains.
+	struct GameSun
+	{
+		Vec3 disc{};
+		Vec3 light{};
+	};
+
+	// How far the sun follows the game's light and not its disc: 0 at sunrise, sunset and night, 1 from an hour into the day.
+	float SunlightShare(const DayTimes& times);
+
 	// By day the place of the game's sun. At night the game parks its sun near the horizon, so the path
 	// goes on below the ground from west to east instead.
-	Vec3 DirectionToSun(Vec3 gameSun, const DayTimes& times);
+	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times);
 
-	// The tint of the game's night light at even brightness, so that it colours the moonlight without dimming it.
-	Vec3 MoonTint(Vec3 gameNightLight);
+	// The tint of a light at even brightness, so that it colours another light without dimming it.
+	Vec3 TintOf(Vec3 gameLight);
 
 	float VerticalFovDegrees(float frustumTop, float frustumBottom);
 
