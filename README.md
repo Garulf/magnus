@@ -57,7 +57,7 @@ If the picture is still Skyrim's own, look in `Documents/My Games/Skyrim Special
 | First-person arms | shown; bare skin was black, the fix is not checked yet |
 | Fog, the game's colour grade | shown |
 | Skin colour, gloss maps | written, not checked yet |
-| Metal | metalness is missing |
+| Metal | written, not checked yet |
 
 Skyrim still draws its own picture underneath, which costs speed.
 

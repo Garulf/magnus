@@ -43,14 +43,14 @@ namespace magnus
 		};
 		static_assert(sizeof(SkinInput) % 16 == 0);
 
-		struct RoughnessInput
+		struct ValuesInput
 		{
 			std::uint32_t level;
 			std::uint32_t channel;
-			float         dull;
-			float         shiny;
+			float         black;
+			float         white;
 		};
-		static_assert(sizeof(RoughnessInput) % 16 == 0);
+		static_assert(sizeof(ValuesInput) % 16 == 0);
 
 		ComPtr<ID3DBlob> Compile(const char* name, const char* source)
 		{
@@ -204,23 +204,23 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 )";
 
-	const char* const TextureBaker::kRoughnessSource = R"(
+	const char* const TextureBaker::kValuesSource = R"(
 Texture2D<float4>        picture : register(t0);
 RWTexture2D<unorm float> target : register(u0);
 
-cbuffer Mask : register(b0)
+cbuffer Ramp : register(b0)
 {
 	uint  level;
 	uint  channel;
-	float dull;
-	float shiny;
+	float black;
+	float white;
 };
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
 	const float4 texel = picture.Load(int3(id.xy, level));
-	target[id.xy] = lerp(dull, shiny, channel == 3 ? texel.a : texel.r);
+	target[id.xy] = lerp(black, white, channel == 3 ? texel.a : texel.r);
 }
 )";
 
@@ -320,7 +320,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		});
 	}
 
-	TextureBaker::Picture TextureBaker::BakeRoughness(ID3D11ShaderResourceView& picture, const GlossMask& mask)
+	TextureBaker::Picture TextureBaker::BakeValues(ID3D11ShaderResourceView& picture, const Ramp& ramp)
 	{
 		ComPtr<ID3D11Device> device;
 		picture.GetDevice(&device);
@@ -328,10 +328,10 @@ void main(uint3 id : SV_DispatchThreadID)
 		if (!source)
 			return nullptr;
 		const UINT first = FirstLevel(*source);
-		const Job  job{ roughness_, { &picture, nullptr, nullptr }, SizeAt(source->Width, first), SizeAt(source->Height, first), source->MipLevels - first,
+		const Job  job{ values_, { &picture, nullptr, nullptr }, SizeAt(source->Width, first), SizeAt(source->Height, first), source->MipLevels - first,
 			DXGI_FORMAT_R8_UNORM };
 		return Run(*device.Get(), job, [&](UINT level) {
-			return RoughnessInput{ first + level, mask.channel, mask.range.dull, mask.range.shiny };
+			return ValuesInput{ first + level, ramp.channel, ramp.black, ramp.white };
 		});
 	}
 }

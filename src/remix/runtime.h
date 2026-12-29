@@ -71,6 +71,8 @@ namespace magnus
 		TextureRef emissive;
 		// Takes the place of the even roughness.
 		TextureRef roughnessMap;
+		// How much of a metal each spot is, nothing for none.
+		TextureRef metalMap;
 		float      emissiveIntensity{ 0.0f };
 		float      roughness{ 0.8f };
 		// How much of the albedo the scene's light falls on. An effect that only shines has 0.

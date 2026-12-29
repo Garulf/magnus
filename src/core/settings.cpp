@@ -73,6 +73,7 @@ namespace magnus
 			{ "materials.vertexcolors", Bind(settings.vertexColors) },
 			{ "materials.roughness", Bind(settings.roughness, 0.0f, 1.0f) },
 			{ "materials.gloss", Bind(settings.gloss) },
+			{ "materials.metal", Bind(settings.metal, 0.0f, 4.0f) },
 			{ "materials.glow", Bind(settings.glow, 0.0f, 100.0f) },
 			{ "materials.maxtexturesize", Bind(settings.maxTextureSize, 0, 16384) },
 			{ "lights.enabled", Bind(settings.lights) },

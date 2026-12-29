@@ -36,6 +36,7 @@ TEST_CASE("numbers are held to their range")
 	CHECK(ParseSettings("[Materials]\nRoughness=7").roughness == 1.0f);
 	CHECK(ParseSettings("[Lights]\nIntensity=nan").lightIntensity == 1.0f);
 	CHECK(ParseSettings("[Picture]\nInteriorExposure=-20").interiorExposure == -8.0f);
+	CHECK(ParseSettings("[Materials]\nMetal=9").metal == 4.0f);
 	CHECK(ParseSettings("[Picture]\nNightExposure=2").nightExposure == 2.0f);
 	CHECK(ParseSettings("[Picture]\nDayExposure=20").dayExposure == 8.0f);
 }

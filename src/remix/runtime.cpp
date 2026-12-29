@@ -163,7 +163,7 @@ namespace magnus
 	std::uint64_t MaterialDescription::Hash() const
 	{
 		std::uint64_t hash = kHashSeed;
-		for (const auto* texture : { &albedo, &normal, &emissive, &roughnessMap })
+		for (const auto* texture : { &albedo, &normal, &emissive, &roughnessMap, &metalMap })
 			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
@@ -309,7 +309,7 @@ namespace magnus
 		remixapi_MaterialInfoOpaqueEXT opaque{};
 		opaque.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 		opaque.roughnessTexture = pathOf(description.roughnessMap);
-		opaque.metallicTexture = L"";
+		opaque.metallicTexture = pathOf(description.metalMap);
 		opaque.heightTexture = L"";
 		opaque.albedoConstant = kUntextured;
 		opaque.opacityConstant = 1.0f;

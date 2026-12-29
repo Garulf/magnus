@@ -1,11 +1,15 @@
 #include "scene/materials.h"
 
+#include "core/gloss.h"
 #include "core/hash.h"
 #include "log.h"
 #include "scene/game.h"
 
+#include <RE/B/BSLightingShaderMaterialEnvmap.h>
+
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <ranges>
 
 namespace magnus
@@ -18,6 +22,9 @@ namespace magnus
 		// Bits of the game's clamp mode: which axes repeat.
 		constexpr std::int32_t kRepeatV = 1 << 0;
 		constexpr std::int32_t kRepeatU = 1 << 1;
+
+		constexpr std::uint32_t kRed = 0;
+		constexpr std::uint32_t kAlpha = 3;
 
 		float EmissiveStrength(const RE::BSLightingShaderProperty& property)
 		{
@@ -98,6 +105,7 @@ namespace magnus
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
 		description.roughnessMap = ImportRoughness(property, material);
+		description.metalMap = ImportMetal(property, material);
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
 
@@ -171,24 +179,43 @@ namespace magnus
 
 	TextureRef MaterialLibrary::ImportRoughness(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
 	{
-		constexpr std::uint32_t kRed = 0;
-		constexpr std::uint32_t kAlpha = 3;
 		if (!settings_.gloss || !property.flags.any(Flag::kSpecular) || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects, Flag::kLODLandscape))
 			return nullptr;
 
 		// Skin has its mask in a texture of its own, since its normal maps are of another kind.
-		const bool                    separate = property.flags.any(Flag::kModelSpaceNormals);
-		const auto*                   picture = separate ? material.specularBackLightingTexture.get() : material.normalTexture.get();
-		auto*                         view = game::ViewOf(picture);
-		const TextureBaker::GlossMask mask{ separate ? kRed : kAlpha, GlossFrom(material.specularPower, settings_.roughness) };
-		if (!view || !mask.range.Varies())
+		const bool  separate = property.flags.any(Flag::kModelSpaceNormals);
+		const auto* picture = separate ? material.specularBackLightingTexture.get() : material.normalTexture.get();
+		const auto  range = GlossFrom(material.specularPower, settings_.roughness);
+		return range.Varies() ? ImportValues(picture, { separate ? kRed : kAlpha, range.dull, range.shiny }) : nullptr;
+	}
+
+	TextureRef MaterialLibrary::ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
+	{
+		if (material.GetFeature() != Feature::kEnvironmentMap || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects))
 			return nullptr;
 
-		auto key = MixHash(HashText("roughness"), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
-		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(mask.range.shiny) } << 2 | mask.channel);
+		// The game mirrors a painted room in the surface's own colour, which is how metal reflects.
+		const auto& mirror = static_cast<const RE::BSLightingShaderMaterialEnvmap&>(material);
+		const float strength = mirror.envMapScale * settings_.metal;
+		if (!std::isfinite(strength) || strength <= 0.0f)
+			return nullptr;
+		const auto* mask = mirror.envMaskTexture.get();
+		if (game::ViewOf(mask))
+			return ImportValues(mask, { kRed, 0.0f, strength });
+		return property.flags.any(Flag::kModelSpaceNormals) ? nullptr : ImportValues(material.normalTexture.get(), { kAlpha, 0.0f, strength });
+	}
+
+	TextureRef MaterialLibrary::ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp)
+	{
+		auto* view = game::ViewOf(picture);
+		if (!view)
+			return nullptr;
+		auto key = MixHash(HashText("values"), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
+		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(ramp.white) } << 32 | std::bit_cast<std::uint32_t>(ramp.black));
+		key = MixHash(key, ramp.channel);
 		if (auto shared = textures_[key].lock())
 			return shared;
-		return ImportPainted(key, TextureUse::kValues, 0, { view }, [this, view, mask] { return baker_.BakeRoughness(*view, mask); });
+		return ImportPainted(key, TextureUse::kValues, 0, { view }, [this, view, ramp] { return baker_.BakeValues(*view, ramp); });
 	}
 
 	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
