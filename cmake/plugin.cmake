@@ -39,6 +39,7 @@ add_library(Magnus SHARED
 	src/plugin.cpp
 	src/remix/runtime.cpp
 	src/renderer.cpp
+	src/scene/index_readback.cpp
 	src/scene/lights.cpp
 	src/scene/materials.cpp
 	src/scene/shapes.cpp

@@ -94,14 +94,18 @@ namespace magnus
 			return std::bit_cast<std::uint64_t>(layout);
 		}
 
-		ShapeSource RigidSource(RE::BSTriShape& shape)
+		ShapeSource RigidSource(RE::BSTriShape& shape, IndexReadback& sharedIndices)
 		{
 			const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
-			if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
+			if (!buffers || !buffers->rawVertexData)
 				return {};
-			const auto& counts = shape.GetTrishapeRuntimeData();
+			const auto&       counts = shape.GetTrishapeRuntimeData();
+			const std::size_t indexCount = std::size_t{ counts.triangleCount } * 3;
+			const auto        indices = buffers->rawIndexData ?
+			                                std::span<const std::uint16_t>(buffers->rawIndexData, indexCount) :
+			                                sharedIndices.Read(reinterpret_cast<ID3D11Buffer*>(buffers->indexBuffer), indexCount);
 			return { reinterpret_cast<const std::byte*>(buffers->rawVertexData), counts.vertexCount, DescriptorOf(buffers->vertexDesc),
-				{ { buffers->rawIndexData, std::size_t{ counts.triangleCount } * 3 } } };
+				{ indices } };
 		}
 
 		ShapeSource SkinnedSource(const RE::NiSkinInstance& skin)
@@ -148,6 +152,13 @@ namespace magnus
 		{
 			const auto* skin = SkinOf(shape);
 			return skin ? skin->skinPartition->partitions[0].buffData : shape.GetGeometryRuntimeData().rendererData;
+		}
+
+		// On trees it says how far a branch sways.
+		bool UsesVertexAlpha(const RE::BSLightingShaderProperty& property)
+		{
+			return property.flags.any(Flag::kVertexAlpha) && !property.flags.any(Flag::kTreeAnim) &&
+			       property.material->GetFeature() != RE::BSShaderMaterial::Feature::kTreeAnim;
 		}
 
 		std::optional<Vec3> HairTintOf(const RE::BSLightingShaderMaterialBase& material)
@@ -210,7 +221,7 @@ namespace magnus
 				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 			look.doubleSided = property.flags.any(Flag::kTwoSided);
 			look.vertexColors = vertexColors;
-			look.vertexAlpha = vertexColors && property.flags.any(Flag::kVertexAlpha);
+			look.vertexAlpha = vertexColors && UsesVertexAlpha(property);
 			if (property.flags.any(Flag::kDynamicDecal))
 				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC;
 			else if (property.flags.any(Flag::kDecal))
@@ -387,10 +398,10 @@ namespace magnus
 		const auto* buffers = BuffersOf(shape);
 		const auto& counts = shape.GetTrishapeRuntimeData();
 		const auto& bound = shape.worldBound;
-		log::debug("missing: {} | '{}' {} feature {} | centre ({:.0f}, {:.0f}, {:.0f}) radius {:.0f} | {} vertices, {} triangles, raw data {} {} | alpha state {:#x}, material alpha {:.2f}, flags {:#x}",
+		log::debug("missing: {} | '{}' {} feature {} | centre ({:.0f}, {:.0f}, {:.0f}) radius {:.0f} | {} vertices, {} triangles, raw data {} {}, buffer {} | alpha state {:#x}, material alpha {:.2f}, flags {:#x}",
 			reason, shape.name.c_str() ? shape.name.c_str() : "", shader ? shader->name : "no shader",
 			material ? static_cast<int>(material->GetFeature()) : -1, bound.center.x, bound.center.y, bound.center.z, bound.radius,
-			counts.vertexCount, counts.triangleCount, buffers && buffers->rawVertexData, buffers && buffers->rawIndexData,
+			counts.vertexCount, counts.triangleCount, buffers && buffers->rawVertexData, buffers && buffers->rawIndexData, buffers && buffers->indexBuffer,
 			runtime.alphaProperty ? runtime.alphaProperty->alphaFlags : 0, property ? property->alpha : -1.0f, property ? property->flags.underlying() : 0);
 	}
 
@@ -426,10 +437,10 @@ namespace magnus
 	{
 		auto&       shape = *entry.shape;
 		const auto* skin = entry.skinned ? SkinOf(shape) : nullptr;
-		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape);
+		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape, sharedIndices_);
 
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
-		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = property.flags.any(Flag::kVertexAlpha),
+		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = UsesVertexAlpha(property),
 			.hairTint = HairTintOf(*MaterialOf(property)) };
 
 		DecodedMesh   mesh;
@@ -468,7 +479,7 @@ namespace magnus
 	void ShapeTracker::BuildWater(Entry& entry, const RE::BSWaterShaderProperty& property)
 	{
 		auto&      shape = *entry.shape;
-		const auto source = RigidSource(shape);
+		const auto source = RigidSource(shape, sharedIndices_);
 		auto       mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, { .vertexColors = false });
 
 		std::vector<std::uint32_t> indices;

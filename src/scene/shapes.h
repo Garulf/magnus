@@ -2,6 +2,7 @@
 
 #include "core/settings.h"
 #include "remix/runtime.h"
+#include "scene/index_readback.h"
 #include "scene/materials.h"
 
 #include "game_headers.h"
@@ -92,6 +93,7 @@ namespace magnus
 		Runtime&                                              runtime_;
 		const Settings&                                       settings_;
 		MaterialLibrary                                       materials_;
+		IndexReadback                                         sharedIndices_;
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
 		std::vector<Entry*>                                   skinnedNow_;
