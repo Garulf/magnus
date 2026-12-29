@@ -61,7 +61,8 @@ target_link_libraries(scene_check PRIVATE magnus_core spdlog::spdlog d3d11 dxgi 
 
 add_library(MagnusGameCheck SHARED EXCLUDE_FROM_ALL
 	tools/game_check/main.cpp
-	tools/common/picture.cpp)
+	tools/common/picture.cpp
+	tools/common/recorder.cpp)
 target_include_directories(MagnusGameCheck PRIVATE tools)
 target_compile_definitions(MagnusGameCheck PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(MagnusGameCheck PRIVATE /W4)

@@ -1,4 +1,4 @@
-// Drives the game through a fixed tour without anybody at the keyboard, saves pictures and frame times, then quits.
+// Drives the game through a fixed tour without anybody at the keyboard, saves pictures, video and frame times, then quits.
 // For testing only and never part of the package. It loads no save and writes none.
 // MAGNUS_CHECK_NAME names the pictures, so that a run with path tracing off can sit beside one with it on.
 
@@ -16,6 +16,7 @@
 #include <RE/U/UIMessageQueue.h>
 
 #include "common/picture.h"
+#include "common/recorder.h"
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/spdlog.h>
@@ -27,9 +28,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <mutex>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,14 +57,16 @@ namespace
 		std::vector<std::string> commands;
 		std::chrono::seconds     settle;
 		bool                     thirdPerson{ false };
+		// Films while the player turns once around.
+		std::chrono::seconds     film{ 0s };
 	};
 
 	const std::vector<Stop> kTour{
-		{ "village_noon", "coc Riverwood", { "tgm", "fw 81a", "set timescale to 1", "set gamehour to 12" }, 20s },
+		{ "village_noon", "coc Riverwood", { "tgm", "fw 81a", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
 		{ "village_morning", "", { "set gamehour to 8" }, 12s },
-		{ "village_third_person", "", {}, 8s, true },
-		{ "village_night", "", { "set gamehour to 0" }, 12s },
-		{ "inn", "coc WhiterunBanneredMare", { "set gamehour to 12" }, 15s },
+		{ "village_third_person", "", {}, 8s, true, 10s },
+		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
+		{ "inn", "coc WhiterunBanneredMare", { "set gamehour to 12" }, 15s, false, 15s },
 	};
 
 	void RunCommand(std::string command)
@@ -118,6 +124,9 @@ namespace
 				if (Elapsed() >= kTour[stop_].settle)
 					FinishStop(swapChain);
 				break;
+			case Phase::kFilm:
+				Film(swapChain);
+				break;
 			}
 		}
 
@@ -127,7 +136,8 @@ namespace
 			kMenu,
 			kTravel,
 			kShaders,
-			kSettle
+			kSettle,
+			kFilm
 		};
 
 		Clock::duration Elapsed() const { return Clock::now() - phaseStart_; }
@@ -257,6 +267,45 @@ namespace
 			}
 			LogFrameTimes();
 			spdlog::info("{}: mean brightness {:.1f}", kTour[stop_].name, Save(swapChain, kTour[stop_].name));
+			if (kTour[stop_].film > 0s)
+				BeginFilm(swapChain);
+			else
+				NextStop();
+		}
+
+		void BeginFilm(IDXGISwapChain* swapChain)
+		{
+			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
+			if (SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer))))
+				recorder_ = std::make_unique<magnus::tools::Recorder>(buffer.Get(), (folder_ / std::format("{}_{}", prefix_, kTour[stop_].name)).string());
+			if (!recorder_ || !recorder_->Ready()) {
+				spdlog::error("{}: no video", kTour[stop_].name);
+				recorder_.reset();
+				NextStop();
+				return;
+			}
+			firstHeading_ = RE::PlayerCharacter::GetSingleton()->data.angle.z;
+			Enter(Phase::kFilm);
+		}
+
+		void Film(IDXGISwapChain* swapChain)
+		{
+			const float progress = std::chrono::duration<float>(Elapsed()) / std::chrono::duration<float>(kTour[stop_].film);
+			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
+			if (progress < 1.0f && SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer)))) {
+				recorder_->Add(buffer.Get());
+				RE::PlayerCharacter::GetSingleton()->data.angle.z =
+					std::fmod(firstHeading_ + progress * 2.0f * std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
+				return;
+			}
+			spdlog::info("{}: filmed, {} frames were too fast for the disk", kTour[stop_].name, recorder_->Dropped());
+			recorder_.reset();
+			RE::PlayerCharacter::GetSingleton()->data.angle.z = firstHeading_;
+			NextStop();
+		}
+
+		void NextStop()
+		{
 			if (++stop_ == kTour.size())
 				Quit("done");
 			BeginStop();
@@ -273,6 +322,8 @@ namespace
 		std::vector<float>      frameMs_;
 		std::size_t             stop_{ 0 };
 		const RE::TESObjectCELL* travelledFrom_{ nullptr };
+		float                   firstHeading_{ 0.0f };
+		std::unique_ptr<magnus::tools::Recorder> recorder_;
 		bool                    visible_{ false };
 	};
 

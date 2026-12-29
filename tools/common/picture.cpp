@@ -14,28 +14,6 @@ namespace magnus::tools
 	{
 		using Microsoft::WRL::ComPtr;
 
-		struct Rgb
-		{
-			unsigned r, g, b;
-		};
-
-		bool Readable(DXGI_FORMAT format)
-		{
-			return format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
-			       format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_R10G10B10A2_UNORM;
-		}
-
-		Rgb Decode(DXGI_FORMAT format, const unsigned char* pixel)
-		{
-			if (format == DXGI_FORMAT_B8G8R8A8_UNORM)
-				return { pixel[2], pixel[1], pixel[0] };
-			if (format != DXGI_FORMAT_R10G10B10A2_UNORM)
-				return { pixel[0], pixel[1], pixel[2] };
-			std::uint32_t packed;
-			std::memcpy(&packed, pixel, sizeof(packed));
-			return { (packed >> 2) & 0xFF, (packed >> 12) & 0xFF, (packed >> 22) & 0xFF };
-		}
-
 		void WriteBmp(const std::string& path, UINT width, UINT height, const std::vector<char>& pixels)
 		{
 			const BITMAPINFOHEADER info{ sizeof(info), static_cast<LONG>(width), -static_cast<LONG>(height), 1, 32, BI_RGB };
@@ -45,6 +23,23 @@ namespace magnus::tools
 			file.write(reinterpret_cast<const char*>(&info), sizeof(info));
 			file.write(pixels.data(), static_cast<std::streamsize>(pixels.size()));
 		}
+	}
+
+	bool Readable(DXGI_FORMAT format)
+	{
+		return format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+		       format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_R10G10B10A2_UNORM;
+	}
+
+	Rgb Decode(DXGI_FORMAT format, const unsigned char* pixel)
+	{
+		if (format == DXGI_FORMAT_B8G8R8A8_UNORM)
+			return { pixel[2], pixel[1], pixel[0] };
+		if (format != DXGI_FORMAT_R10G10B10A2_UNORM)
+			return { pixel[0], pixel[1], pixel[2] };
+		std::uint32_t packed;
+		std::memcpy(&packed, pixel, sizeof(packed));
+		return { (packed >> 2) & 0xFF, (packed >> 12) & 0xFF, (packed >> 22) & 0xFF };
 	}
 
 	float SavePicture(ID3D11Texture2D* source, const std::string& path)
