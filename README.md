@@ -76,7 +76,7 @@ To save compiling CommonLib, unpack the `clangcl-cmake` bundle of its [v22.6.0 r
 
 ## Contributing
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome at [Garulf/magnus](https://github.com/Garulf/magnus).
 
 ## License
 
