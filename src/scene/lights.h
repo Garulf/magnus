@@ -25,17 +25,17 @@ namespace magnus
 	private:
 		struct Entry
 		{
-			RE::NiPointer<RE::NiLight> light;
-			remixapi_LightHandle       handle{ nullptr };
-			Vec3                       position{};
-			SphereEmitter              emitter{};
-			std::uint64_t              lastSeen{ 0 };
+			remixapi_LightHandle handle{ nullptr };
+			Vec3                 position{};
+			SphereEmitter        emitter{};
+			std::uint64_t        lastSeen{ 0 };
 		};
 
 		void Track(const RE::BSLight& light, Vec3 origin);
 
 		Runtime&                                         runtime_;
 		const Settings&                                  settings_;
+		// The game clears its lights by their reference counts, so these are only names and never keep one alive.
 		std::unordered_map<const RE::NiLight*, Entry>    lights_;
 		std::uint64_t                                    frame_{ 0 };
 	};

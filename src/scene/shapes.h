@@ -6,9 +6,15 @@
 
 #include "game_headers.h"
 
+#include <d3d11.h>
+#include <wrl/client.h>
+
+#include <array>
 #include <chrono>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace magnus
@@ -40,9 +46,14 @@ namespace magnus
 			std::uint64_t        positionsHash{ 0 };
 		};
 
+		using GameBuffers = std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2>;
+
 		struct Entry
 		{
-			RE::NiPointer<RE::BSTriShape> shape;
+			// Valid only in frames that saw the shape. The buffers keep its address from standing for another one:
+			// holding the shape itself would keep it from being cleaned up with the place it belongs to.
+			RE::BSTriShape*               shape{ nullptr };
+			GameBuffers                   buffers;
 			std::uint64_t                 identity{ 0 };
 			std::uint64_t                 lastSeen{ 0 };
 			MeshRef                       mesh;
@@ -63,6 +74,8 @@ namespace magnus
 		void Place(Entry& entry);
 		void RefreshFace(Entry& entry);
 		void HideAndForget();
+		// Notes once in a verbose log why a shape is missing from the traced picture.
+		void Report(RE::BSTriShape& shape, std::string_view reason);
 		bool BudgetLeft() const;
 
 		std::vector<Surface> SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
@@ -76,6 +89,7 @@ namespace magnus
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
 		std::vector<Entry*>                                   skinnedNow_;
 		std::vector<Affine>                                   pose_;
+		std::unordered_set<const RE::BSTriShape*>             reported_;
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };
 		Clock::time_point                                     deadline_{};

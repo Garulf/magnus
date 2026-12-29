@@ -86,12 +86,12 @@ namespace magnus
 		return session_ != nullptr;
 	}
 
-	void Renderer::LogFirstFrame(const Camera& camera)
+	void Renderer::LogFirstFrame(const Camera& camera, Vec3 position)
 	{
 		if (std::exchange(loggedFirstFrame_, true))
 			return;
-		log::info("first traced frame: {} shapes, camera forward ({:.2f}, {:.2f}, {:.2f}), up ({:.2f}, {:.2f}, {:.2f}), field of view {:.1f}, aspect {:.2f}",
-			session_->shapes.Count(), camera.forward.x, camera.forward.y, camera.forward.z,
+		log::info("first traced frame at ({:.0f}, {:.0f}, {:.0f}): {} shapes, camera forward ({:.2f}, {:.2f}, {:.2f}), up ({:.2f}, {:.2f}, {:.2f}), field of view {:.1f}, aspect {:.2f}",
+			position.x, position.y, position.z, session_->shapes.Count(), camera.forward.x, camera.forward.y, camera.forward.z,
 			camera.up.x, camera.up.y, camera.up.z, camera.verticalFov, camera.aspect);
 	}
 
@@ -111,7 +111,7 @@ namespace magnus
 		session.runtime->SetCamera(camera);
 		session.shapes.DrawSkinned(origin);
 		session.lights.Draw(scene, origin);
-		LogFirstFrame(camera);
+		LogFirstFrame(camera, game::ToVec3(source.world.translate));
 	}
 
 	void Renderer::OnInterfaceDraw()

@@ -54,7 +54,6 @@ namespace magnus
 
 		const auto hash = MixHash(kLightHashSeed, reinterpret_cast<std::uintptr_t>(light.light.get()));
 		if (!entry.handle) {
-			entry.light = light.light;
 			entry.handle = runtime_.CreateLight(hash, position, *emitter);
 		} else if (entry.position != position || Differs(entry.emitter, *emitter)) {
 			runtime_.UpdateLight(entry.handle, hash, position, *emitter);

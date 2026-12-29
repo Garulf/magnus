@@ -33,7 +33,7 @@ namespace magnus
 
 		bool Start();
 		void SubmitScene(RE::NiCamera& camera);
-		void LogFirstFrame(const Camera& camera);
+		void LogFirstFrame(const Camera& camera, Vec3 position);
 
 		const Settings&          settings_;
 		std::unique_ptr<Session> session_;

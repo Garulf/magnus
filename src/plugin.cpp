@@ -18,7 +18,7 @@ namespace
 		*path /= "Magnus.log";
 		auto logger = std::make_shared<spdlog::logger>("Magnus", std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true));
 		logger->set_level(verbose ? spdlog::level::debug : spdlog::level::info);
-		logger->flush_on(spdlog::level::info);
+		logger->flush_on(logger->level());
 		logger->set_pattern("[%H:%M:%S.%e] [%l] %v");
 		spdlog::set_default_logger(std::move(logger));
 	}

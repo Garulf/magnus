@@ -130,6 +130,12 @@ namespace magnus
 			RE::BSDynamicTriShape::DYNAMIC_TRISHAPE_RUNTIME_DATA& data_;
 		};
 
+		const RE::BSGraphics::TriShape* BuffersOf(RE::BSTriShape& shape)
+		{
+			const auto* skin = SkinOf(shape);
+			return skin ? skin->skinPartition->partitions[0].buffData : shape.GetGeometryRuntimeData().rendererData;
+		}
+
 		// Changes whenever the game gives the shape other geometry, textures or render state.
 		std::uint64_t IdentityOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property)
 		{
@@ -142,9 +148,10 @@ namespace magnus
 				mix(skin->skinPartition.get());
 				for (std::uint32_t i = 0; i < skin->skinPartition->numPartitions; ++i)
 					hash = MixHash(hash, PartitionVisible(*skin, i));
-			} else if (geometry.rendererData) {
-				mix(geometry.rendererData->vertexBuffer);
-				mix(geometry.rendererData->indexBuffer);
+			}
+			if (const auto* buffers = BuffersOf(shape)) {
+				mix(buffers->vertexBuffer);
+				mix(buffers->indexBuffer);
 			}
 
 			const auto& material = *MaterialOf(property);
@@ -199,6 +206,7 @@ namespace magnus
 			Release(entry);
 		shapes_.clear();
 		skinnedNow_.clear();
+		reported_.clear();
 		meshes_.clear();
 		materials_.ForgetUnused();
 	}
@@ -224,6 +232,8 @@ namespace magnus
 		if (auto* shape = object.AsTriShape()) {
 			if (auto* property = LightingPropertyOf(*shape))
 				Track(*shape, *property);
+			else
+				Report(*shape, "no lighting shader");
 			return;
 		}
 		auto* node = object.AsNode();
@@ -244,12 +254,16 @@ namespace magnus
 
 	void ShapeTracker::Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property)
 	{
-		if (!property.material || !HasPlainTriangles(shape) || property.flags.any(Flag::kRefraction))
+		if (!property.material || !HasPlainTriangles(shape) || property.flags.any(Flag::kRefraction)) {
+			Report(shape, "unsupported");
 			return;
+		}
 		const bool skinned = SkinOf(shape) != nullptr;
 		const bool terrain = IsTerrain(*property.material);
-		if (skinned ? !settings_.skinned : terrain ? !settings_.terrain : !settings_.distantLod && IsDistantLod(property))
+		if (skinned ? !settings_.skinned : terrain ? !settings_.terrain : !settings_.distantLod && IsDistantLod(property)) {
+			Report(shape, "turned off in the settings");
 			return;
+		}
 
 		const auto identity = IdentityOf(shape, property);
 		auto       found = shapes_.find(&shape);
@@ -259,11 +273,16 @@ namespace magnus
 					found->second.lastSeen = frame_;
 				return;
 			}
-			if (found == shapes_.end()) {
+			if (found == shapes_.end())
 				found = shapes_.try_emplace(&shape).first;
-				found->second.shape.reset(&shape);
-			}
 			Release(found->second);
+			found->second.shape = &shape;
+			if (const auto* buffers = BuffersOf(shape)) {
+				found->second.buffers = {
+					reinterpret_cast<ID3D11Buffer*>(buffers->vertexBuffer),
+					reinterpret_cast<ID3D11Buffer*>(buffers->indexBuffer)
+				};
+			}
 			found->second.identity = identity;
 			found->second.skinned = skinned;
 			Build(found->second, property);
@@ -271,12 +290,33 @@ namespace magnus
 
 		auto& entry = found->second;
 		entry.lastSeen = frame_;
-		if (!entry.mesh)
+		if (!entry.mesh) {
+			Report(shape, "no mesh");
 			return;
+		}
+		if (terrain)
+			Report(shape, "none, the ground is shown");
 		if (entry.skinned)
 			skinnedNow_.push_back(&entry);
 		else
 			Place(entry);
+	}
+
+	void ShapeTracker::Report(RE::BSTriShape& shape, std::string_view reason)
+	{
+		if (!settings_.verboseLog || !reported_.insert(&shape).second)
+			return;
+		const auto& runtime = shape.GetGeometryRuntimeData();
+		const auto* property = runtime.shaderProperty.get();
+		const auto* shader = property ? property->GetRTTI() : nullptr;
+		const auto* material = shader && LightingPropertyOf(shape) ? LightingPropertyOf(shape)->material : nullptr;
+		const auto* buffers = BuffersOf(shape);
+		const auto& counts = shape.GetTrishapeRuntimeData();
+		const auto& bound = shape.worldBound;
+		log::debug("missing: {} | '{}' {} feature {} | centre ({:.0f}, {:.0f}, {:.0f}) radius {:.0f} | {} vertices, {} triangles, raw data {} {}",
+			reason, shape.name.c_str() ? shape.name.c_str() : "", shader ? shader->name : "no shader",
+			material ? static_cast<int>(material->GetFeature()) : -1, bound.center.x, bound.center.y, bound.center.z, bound.radius,
+			counts.vertexCount, counts.triangleCount, buffers && buffers->rawVertexData, buffers && buffers->rawIndexData);
 	}
 
 	std::vector<Surface> ShapeTracker::SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
@@ -357,6 +397,7 @@ namespace magnus
 		entry.visible = false;
 		entry.face.reset();
 		entry.mesh.reset();
+		entry.buffers = {};
 	}
 
 	void ShapeTracker::Place(Entry& entry)
