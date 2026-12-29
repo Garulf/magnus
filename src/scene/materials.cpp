@@ -1,6 +1,7 @@
 #include "scene/materials.h"
 
 #include "core/hash.h"
+#include "log.h"
 #include "scene/game.h"
 
 #include <algorithm>
@@ -79,7 +80,9 @@ namespace magnus
 			description.emissive = glowMap ?
 				Import(static_cast<const RE::BSLightingShaderMaterialGlowmap&>(material).glowTexture.get(), TextureUse::kColor) :
 				description.albedo;
-			description.emissiveIntensity = description.emissive ? strength : 0.0f;
+			description.emissiveIntensity = description.emissive ? strength * settings_.glow : 0.0f;
+			log::debug("glow {:.2f} of ({:.2f}, {:.2f}, {:.2f}), glow map {}", property.emissiveMult, property.emissiveColor->red,
+				property.emissiveColor->green, property.emissiveColor->blue, glowMap);
 		}
 		return Share(std::move(description));
 	}
