@@ -1,6 +1,7 @@
 // Path traces small scenes through the plugin's own runtime wrapper, without the game, and saves the pictures.
 // Run it from a folder that holds the runtime (d3d11.dll, dxgi.dll, d3d9.dll and the rest).
 
+#include "common/picture.h"
 #include "core/geometry.h"
 #include "core/hash.h"
 #include "core/lighting.h"
@@ -14,7 +15,6 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
-#include <fstream>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -87,47 +87,7 @@ namespace
 			return texture;
 		}
 
-		// Writes a BMP and returns the mean brightness from 0 to 255.
-		float Save(const std::string& path) const
-		{
-			const auto           source = BackBuffer();
-			D3D11_TEXTURE2D_DESC description;
-			source->GetDesc(&description);
-			description.Usage = D3D11_USAGE_STAGING;
-			description.BindFlags = 0;
-			description.MiscFlags = 0;
-			description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-			ComPtr<ID3D11Texture2D> copy;
-			if (FAILED(device->CreateTexture2D(&description, nullptr, &copy)))
-				return -1.0f;
-			context->CopyResource(copy.Get(), source.Get());
-			D3D11_MAPPED_SUBRESOURCE mapped;
-			if (FAILED(context->Map(copy.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
-				return -1.0f;
-
-			std::vector<char> pixels(std::size_t{ description.Width } * description.Height * 4);
-			double            sum = 0.0;
-			for (UINT y = 0; y < description.Height; ++y) {
-				const auto* row = static_cast<const unsigned char*>(mapped.pData) + y * mapped.RowPitch;
-				for (UINT x = 0; x < description.Width; ++x) {
-					const auto* rgba = row + x * 4;
-					auto*       bgra = pixels.data() + (y * description.Width + x) * 4;
-					bgra[0] = static_cast<char>(rgba[2]);
-					bgra[1] = static_cast<char>(rgba[1]);
-					bgra[2] = static_cast<char>(rgba[0]);
-					sum += (rgba[0] + rgba[1] + rgba[2]) / 3.0;
-				}
-			}
-			context->Unmap(copy.Get(), 0);
-
-			BITMAPINFOHEADER info{ sizeof(info), static_cast<LONG>(description.Width), -static_cast<LONG>(description.Height), 1, 32, BI_RGB };
-			BITMAPFILEHEADER header{ 0x4D42, static_cast<DWORD>(sizeof(header) + sizeof(info) + pixels.size()), 0, 0, sizeof(header) + sizeof(info) };
-			std::ofstream    file(path, std::ios::binary);
-			file.write(reinterpret_cast<const char*>(&header), sizeof(header));
-			file.write(reinterpret_cast<const char*>(&info), sizeof(info));
-			file.write(pixels.data(), static_cast<std::streamsize>(pixels.size()));
-			return static_cast<float>(sum / (description.Width * description.Height));
-		}
+		float Save(const std::string& path) const { return tools::SavePicture(BackBuffer().Get(), path); }
 	};
 
 	std::uint32_t Rgb(unsigned r, unsigned g, unsigned b) { return 0xFF000000u | r << 16 | g << 8 | b; }

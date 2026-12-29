@@ -1,0 +1,346 @@
+// Drives the game through a fixed tour without anybody at the keyboard, saves pictures and frame times, then quits.
+// For testing only and never part of the package. It loads no save and writes none.
+// MAGNUS_CHECK_NAME names the pictures, so that a run with path tracing off can sit beside one with it on.
+
+#include <SKSE/SKSE.h>
+
+#include <RE/C/Console.h>
+#include <RE/L/LoadingMenu.h>
+#include <RE/M/MainMenu.h>
+#include <RE/M/MessageBoxMenu.h>
+#include <RE/P/PlayerCamera.h>
+#include <RE/P/PlayerCharacter.h>
+#include <RE/R/Renderer.h>
+#include <RE/T/TESObjectCELL.h>
+#include <RE/U/UI.h>
+#include <RE/U/UIMessageQueue.h>
+
+#include "common/picture.h"
+
+#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/spdlog.h>
+
+#include <MinHook.h>
+#include <Windows.h>
+#include <dxgi.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+	using Clock = std::chrono::steady_clock;
+	using namespace std::chrono_literals;
+
+	constexpr auto  kMenuDelay = 5s;
+	constexpr auto  kMenuLimit = 180s;
+	constexpr auto  kLoadLimit = 180s;
+	constexpr auto  kShaderLimit = 420s;
+	constexpr auto  kProbeInterval = 5s;
+	constexpr float kVisible = 2.0f;
+
+	struct Stop
+	{
+		std::string              name;
+		std::string              travel;
+		std::vector<std::string> commands;
+		std::chrono::seconds     settle;
+		bool                     thirdPerson{ false };
+	};
+
+	const std::vector<Stop> kTour{
+		{ "village_noon", "coc Riverwood", { "tgm", "fw 81a", "set timescale to 1", "set gamehour to 12" }, 20s },
+		{ "village_morning", "", { "set gamehour to 8" }, 12s },
+		{ "village_third_person", "", {}, 8s, true },
+		{ "village_night", "", { "set gamehour to 0" }, 12s },
+		{ "inn", "coc WhiterunBanneredMare", { "set gamehour to 12" }, 15s },
+	};
+
+	void RunCommand(std::string command)
+	{
+		spdlog::info("console: {}", command);
+		SKSE::GetTaskInterface()->AddTask([command = std::move(command)] { RE::Console::ExecuteCommand(command.c_str()); });
+	}
+
+	bool MenuOpen(std::string_view name)
+	{
+		auto* ui = RE::UI::GetSingleton();
+		return ui && ui->IsMenuOpen(name);
+	}
+
+	bool InWorld()
+	{
+		const auto* player = RE::PlayerCharacter::GetSingleton();
+		return player && player->GetParentCell() && player->Get3D() && !MenuOpen(RE::LoadingMenu::MENU_NAME) &&
+		       !MenuOpen(RE::MainMenu::MENU_NAME);
+	}
+
+	[[noreturn]] void Quit(std::string_view reason)
+	{
+		spdlog::info("end: {}", reason);
+		spdlog::shutdown();
+		// The runtime's threads may outlive its device, and there is nothing to save.
+		TerminateProcess(GetCurrentProcess(), 0);
+		std::unreachable();
+	}
+
+	class Tour
+	{
+	public:
+		Tour(std::filesystem::path folder, std::string prefix) :
+			folder_(std::move(folder)), prefix_(std::move(prefix))
+		{}
+
+		void OnPresent(IDXGISwapChain* swapChain)
+		{
+			const auto now = Clock::now();
+			frameMs_.push_back(std::chrono::duration<float, std::milli>(now - lastPresent_).count());
+			lastPresent_ = now;
+
+			switch (phase_) {
+			case Phase::kMenu:
+				WaitForMenu(swapChain);
+				break;
+			case Phase::kTravel:
+				WaitForWorld(swapChain);
+				break;
+			case Phase::kShaders:
+				WaitForPicture(swapChain);
+				break;
+			case Phase::kSettle:
+				if (Elapsed() >= kTour[stop_].settle)
+					FinishStop(swapChain);
+				break;
+			}
+		}
+
+	private:
+		enum class Phase
+		{
+			kMenu,
+			kTravel,
+			kShaders,
+			kSettle
+		};
+
+		Clock::duration Elapsed() const { return Clock::now() - phaseStart_; }
+
+		void Enter(Phase phase)
+		{
+			phase_ = phase;
+			phaseStart_ = Clock::now();
+			frameMs_.clear();
+		}
+
+		float Save(IDXGISwapChain* swapChain, std::string_view name) const
+		{
+			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
+			if (FAILED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer))))
+				return -1.0f;
+			return magnus::tools::SavePicture(buffer.Get(), (folder_ / std::format("{}_{}.bmp", prefix_, name)).string());
+		}
+
+		void GiveUp(IDXGISwapChain* swapChain, std::string_view reason) const
+		{
+			Save(swapChain, "gave_up");
+			Quit(reason);
+		}
+
+		void CloseMessageBox()
+		{
+			if (!MenuOpen(RE::MessageBoxMenu::MENU_NAME) || Clock::now() - boxClosed_ < 2s)
+				return;
+			boxClosed_ = Clock::now();
+			spdlog::warn("a message box was open and is being closed");
+			SKSE::GetTaskInterface()->AddTask([] {
+				RE::UIMessageQueue::GetSingleton()->AddMessage(RE::MessageBoxMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+			});
+		}
+
+		void WaitForMenu(IDXGISwapChain* swapChain)
+		{
+			if (!MenuOpen(RE::MainMenu::MENU_NAME)) {
+				menuSeen_ = {};
+				if (Elapsed() > kMenuLimit)
+					GiveUp(swapChain, "the main menu did not open");
+				return;
+			}
+			if (menuSeen_ == Clock::time_point{}) {
+				menuSeen_ = Clock::now();
+				spdlog::info("main menu after {:.0f} s", std::chrono::duration<float>(Elapsed()).count());
+			}
+			if (Clock::now() - menuSeen_ >= kMenuDelay) {
+				Save(swapChain, "main_menu");
+				BeginStop();
+			}
+		}
+
+		void BeginStop()
+		{
+			const auto& stop = kTour[stop_];
+			spdlog::info("stop: {}", stop.name);
+			if (stop.travel.empty()) {
+				Settle();
+				return;
+			}
+			travelledFrom_ = InWorld() ? RE::PlayerCharacter::GetSingleton()->GetParentCell() : nullptr;
+			RunCommand(stop.travel);
+			Enter(Phase::kTravel);
+		}
+
+		void WaitForWorld(IDXGISwapChain* swapChain)
+		{
+			if (InWorld() && RE::PlayerCharacter::GetSingleton()->GetParentCell() != travelledFrom_) {
+				spdlog::info("arrived after {:.0f} s", std::chrono::duration<float>(Elapsed()).count());
+				if (visible_)
+					Settle();
+				else
+					Enter(Phase::kShaders);
+			} else if (Elapsed() > kLoadLimit) {
+				GiveUp(swapChain, "the place did not load");
+			}
+		}
+
+		// On its first start the runtime compiles its shaders for minutes and shows a black picture meanwhile.
+		void WaitForPicture(IDXGISwapChain* swapChain)
+		{
+			CloseMessageBox();
+			if (Clock::now() - lastProbe_ < kProbeInterval)
+				return;
+			lastProbe_ = Clock::now();
+			const float brightness = Save(swapChain, "warm_up");
+			visible_ = brightness > kVisible;
+			if (visible_ || Elapsed() > kShaderLimit) {
+				spdlog::info("{} after {:.0f} s, brightness {:.1f}", visible_ ? "picture" : "still black",
+					std::chrono::duration<float>(Elapsed()).count(), brightness);
+				visible_ = true;
+				Settle();
+			}
+		}
+
+		void Settle()
+		{
+			const auto& stop = kTour[stop_];
+			for (const auto& command : stop.commands)
+				RunCommand(command);
+			SKSE::GetTaskInterface()->AddTask([thirdPerson = stop.thirdPerson] {
+				auto* camera = RE::PlayerCamera::GetSingleton();
+				thirdPerson ? camera->ForceThirdPerson() : camera->ForceFirstPerson();
+			});
+			Enter(Phase::kSettle);
+		}
+
+		void LogFrameTimes()
+		{
+			// The second half only: the first one still streams the place in.
+			std::vector<float> times(frameMs_.begin() + static_cast<std::ptrdiff_t>(frameMs_.size() / 2), frameMs_.end());
+			if (times.empty())
+				return;
+			std::ranges::sort(times);
+			const auto at = [&times](double share) { return times[static_cast<std::size_t>(share * static_cast<double>(times.size() - 1))]; };
+			spdlog::info("frame times of {} frames: median {:.1f} ms, 95% {:.1f} ms, 99% {:.1f} ms, longest {:.1f} ms, {} over 50 ms",
+				times.size(), at(0.5), at(0.95), at(0.99), times.back(), std::ranges::count_if(times, [](float ms) { return ms > 50.0f; }));
+		}
+
+		void FinishStop(IDXGISwapChain* swapChain)
+		{
+			if (MenuOpen(RE::MessageBoxMenu::MENU_NAME) && Elapsed() < kTour[stop_].settle + 10s) {
+				CloseMessageBox();
+				return;
+			}
+			LogFrameTimes();
+			spdlog::info("{}: mean brightness {:.1f}", kTour[stop_].name, Save(swapChain, kTour[stop_].name));
+			if (++stop_ == kTour.size())
+				Quit("done");
+			BeginStop();
+		}
+
+		std::filesystem::path   folder_;
+		std::string             prefix_;
+		Phase                   phase_{ Phase::kMenu };
+		Clock::time_point       phaseStart_{ Clock::now() };
+		Clock::time_point       lastPresent_{ Clock::now() };
+		Clock::time_point       menuSeen_{};
+		Clock::time_point       lastProbe_{};
+		Clock::time_point       boxClosed_{};
+		std::vector<float>      frameMs_;
+		std::size_t             stop_{ 0 };
+		const RE::TESObjectCELL* travelledFrom_{ nullptr };
+		bool                    visible_{ false };
+	};
+
+	Tour*      tour = nullptr;
+	std::mutex tourMutex;
+
+	using Present = HRESULT STDMETHODCALLTYPE(IDXGISwapChain*, UINT, UINT);
+	Present* originalPresent = nullptr;
+
+	HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* swapChain, UINT interval, UINT flags)
+	{
+		// Loading screens may present from another thread.
+		if (const std::unique_lock lock(tourMutex, std::try_to_lock); lock)
+			tour->OnPresent(swapChain);
+		return originalPresent(swapChain, interval, flags);
+	}
+
+	void HookPresent()
+	{
+		constexpr std::size_t kPresentSlot = 8;
+		const auto*           renderer = RE::BSGraphics::Renderer::GetSingleton();
+		auto* swapChain = renderer ? reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
+		if (!swapChain)
+			Quit("no swap chain");
+		void* target = (*reinterpret_cast<void***>(swapChain))[kPresentSlot];
+		if (MH_Initialize() != MH_OK ||
+			MH_CreateHook(target, reinterpret_cast<void*>(&OnPresent), reinterpret_cast<void**>(&originalPresent)) != MH_OK ||
+			MH_EnableHook(target) != MH_OK)
+			Quit("the present call could not be hooked");
+	}
+
+	std::string RunName()
+	{
+		char       text[64]{};
+		const auto length = GetEnvironmentVariableA("MAGNUS_CHECK_NAME", text, sizeof(text));
+		return length > 0 && length < sizeof(text) ? text : "run";
+	}
+
+	void OnMessage(SKSE::MessagingInterface::Message* message)
+	{
+		if (message->type != SKSE::MessagingInterface::kDataLoaded)
+			return;
+		spdlog::info("game data loaded");
+		HookPresent();
+	}
+}
+
+SKSE_PLUGIN_VERSION = []() noexcept {
+	SKSE::PluginVersionData data;
+	data.PluginName("MagnusGameCheck");
+	data.PluginVersion({ 1, 0, 0 });
+	data.UsesAddressLibrary();
+	data.UsesNoStructs();
+	return data;
+}();
+
+SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
+{
+	SKSE::Init(skse);
+	const auto logs = SKSE::log::log_directory();
+	if (!logs)
+		return false;
+	const auto name = RunName();
+	const auto folder = *logs / "MagnusCheck";
+	std::filesystem::create_directories(folder);
+	spdlog::set_default_logger(std::make_shared<spdlog::logger>("check",
+		std::make_shared<spdlog::sinks::basic_file_sink_mt>((folder / (name + ".log")).string(), true)));
+	spdlog::flush_on(spdlog::level::info);
+	tour = new Tour(folder, name);
+	return SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
+}

@@ -52,8 +52,17 @@ target_link_libraries(Magnus PRIVATE magnus_core CommonLibSSE::CommonLibSSE minh
 
 add_executable(scene_check EXCLUDE_FROM_ALL
 	tools/scene_check/main.cpp
+	tools/common/picture.cpp
 	src/remix/runtime.cpp)
 target_include_directories(scene_check SYSTEM PRIVATE extern/remix)
-target_include_directories(scene_check PRIVATE src)
+target_include_directories(scene_check PRIVATE src tools)
 target_compile_definitions(scene_check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_link_libraries(scene_check PRIVATE magnus_core spdlog::spdlog d3d11 dxgi user32)
+
+add_library(MagnusGameCheck SHARED EXCLUDE_FROM_ALL
+	tools/game_check/main.cpp
+	tools/common/picture.cpp)
+target_include_directories(MagnusGameCheck PRIVATE tools)
+target_compile_definitions(MagnusGameCheck PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+target_compile_options(MagnusGameCheck PRIVATE /W4)
+target_link_libraries(MagnusGameCheck PRIVATE CommonLibSSE::CommonLibSSE minhook)
