@@ -42,6 +42,7 @@ namespace magnus
 		const Settings&          settings_;
 		std::unique_ptr<Session> session_;
 		bool                     attempted_{ false };
+		bool                     skipsWorld_{ false };
 		bool                     loggedFirstFrame_{ false };
 		bool                     loggedFailure_{ false };
 	};

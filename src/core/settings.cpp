@@ -60,6 +60,7 @@ namespace magnus
 		const std::map<std::string, Setter> setters{
 			{ "general.enabled", Bind(settings.enabled) },
 			{ "general.verboselog", Bind(settings.verboseLog) },
+			{ "general.skipgameworld", Bind(settings.skipGameWorld) },
 			{ "ambient.zerorasterambient", Bind(settings.zeroRasterAmbient) },
 			{ "scene.skinned", Bind(settings.skinned) },
 			{ "scene.terrain", Bind(settings.terrain) },

@@ -9,6 +9,7 @@ namespace magnus
 		bool  enabled{ true };
 		bool  verboseLog{ false };
 		bool  zeroRasterAmbient{ true };
+		bool  skipGameWorld{ true };
 
 		bool  skinned{ true };
 		bool  terrain{ true };

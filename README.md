@@ -58,6 +58,7 @@ If the picture is still Skyrim's own, look in `Documents/My Games/Skyrim Special
 | Fog, the game's colour grade | shown |
 | Skin colour, gloss maps | written, not checked yet |
 | Metal | written, not checked yet |
+| Leaving out the game's own drawing of the world | written, not checked yet; `SkipGameWorld=0` turns it off |
 
 Skyrim still draws its own picture underneath, which costs speed.
 

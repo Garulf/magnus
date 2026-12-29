@@ -35,6 +35,7 @@ FetchContent_MakeAvailable(commonlibsse)
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.h" @ONLY)
 
 add_library(Magnus SHARED
+	src/game_draws.cpp
 	src/hooks.cpp
 	src/plugin.cpp
 	src/remix/runtime.cpp

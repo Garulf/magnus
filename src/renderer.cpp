@@ -1,5 +1,6 @@
 #include "renderer.h"
 
+#include "game_draws.h"
 #include "log.h"
 #include "scene/game.h"
 #include "scene/roots.h"
@@ -36,14 +37,29 @@ namespace magnus
 			return player && player->GetParentCell() && game::WorldScene() ? RE::Main::WorldRootCamera() : nullptr;
 		}
 
+		IDXGISwapChain* SwapChain()
+		{
+			const auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+			return renderer ? reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
+		}
+
 		Microsoft::WRL::ComPtr<ID3D11Texture2D> BackBuffer()
 		{
 			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
-			const auto*                             renderer = RE::BSGraphics::Renderer::GetSingleton();
-			auto* swapChain = renderer ? reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
-			if (swapChain)
+			if (auto* swapChain = SwapChain())
 				swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer));
 			return buffer;
+		}
+
+		bool InstallSkipping(ID3D11Device& device)
+		{
+			Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+			device.GetImmediateContext(&context);
+			auto* swapChain = SwapChain();
+			if (swapChain && game_draws::Install(*context.Get(), *swapChain))
+				return true;
+			log::warn("the game's own drawing of the world could not be hooked and goes on under the traced picture");
+			return false;
 		}
 
 		// A game camera looks along its first axis, with the second up and the third to the right.
@@ -102,8 +118,10 @@ namespace magnus
 			return false;
 
 		attempted_ = true;
-		if (auto runtime = Runtime::Attach(device))
+		if (auto runtime = Runtime::Attach(device)) {
 			session_ = std::make_unique<Session>(std::move(runtime), settings_);
+			skipsWorld_ = settings_.skipGameWorld && InstallSkipping(*device);
+		}
 		else
 			log::error("path tracing is off for this session, the game keeps its own renderer");
 		return session_ != nullptr;
@@ -151,6 +169,7 @@ namespace magnus
 
 	void Renderer::OnInterfaceDraw()
 	{
+		game_draws::DrawAll();
 		if (!Start())
 			return;
 		const auto target = BackBuffer();
@@ -166,7 +185,10 @@ namespace magnus
 		const bool trace = camera != nullptr;
 		if (trace)
 			SubmitScene(*camera);
-		if (!session_->runtime->Render(target.Get(), trace) && !std::exchange(loggedFailure_, true))
+		const bool rendered = session_->runtime->Render(target.Get(), trace);
+		if (!rendered && !std::exchange(loggedFailure_, true))
 			log::warn("the runtime could not render into the game's back buffer");
+		if (skipsWorld_ && trace && rendered)
+			game_draws::SkipWorldAfterThisPicture();
 	}
 }
