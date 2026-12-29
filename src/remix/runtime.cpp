@@ -9,6 +9,7 @@
 #include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <format>
 #include <utility>
 
@@ -19,6 +20,7 @@ namespace magnus
 	static_assert(offsetof(SceneVertex, texcoord) == offsetof(remixapi_HardcodedVertex, texcoord));
 	static_assert(offsetof(SceneVertex, color) == offsetof(remixapi_HardcodedVertex, color));
 	static_assert(sizeof(Affine) == sizeof(remixapi_Transform));
+	static_assert(sizeof(ParticleVertex) == sizeof(remixapi_ParticleVertex));
 
 	namespace
 	{
@@ -196,7 +198,7 @@ namespace magnus
 		}
 
 		Exports exports{};
-		if (!exports.Resolve(module) || !api.UpdateLightDefinition || !api.SetGameValue) {
+		if (!exports.Resolve(module) || !api.UpdateLightDefinition || !api.SetGameValue || !api.DrawParticleBatch) {
 			log::error("this Remix runtime is too old, Magnus needs one with a D3D11 host mode");
 			return nullptr;
 		}
@@ -441,6 +443,28 @@ namespace magnus
 
 		const auto info = DescribeInstance(mesh, transform, look, &pose);
 		api_.DrawInstance(&info);
+	}
+
+	void Runtime::DrawParticles(const ParticleBatch& batch)
+	{
+		if (!batch.texture || batch.vertices.empty())
+			return;
+		const auto world = ToTransform(TracedAxes());
+
+		remixapi_ParticleBatchInfo info{};
+		info.sType = REMIXAPI_STRUCT_TYPE_PARTICLE_BATCH_INFO;
+		info.vertices = reinterpret_cast<const remixapi_ParticleVertex*>(batch.vertices.data());
+		info.quadCount = static_cast<std::uint32_t>(batch.vertices.size() / 4);
+		info.blendMode = batch.additive ? REMIXAPI_PARTICLE_BLEND_ADDITIVE : REMIXAPI_PARTICLE_BLEND_ALPHA;
+		info.flags = REMIXAPI_PARTICLE_BATCH_FLAG_MATERIAL_EMISSION | (batch.lit ? 0 : REMIXAPI_PARTICLE_BATCH_FLAG_UNLIT) |
+		             (batch.clampU ? REMIXAPI_PARTICLE_BATCH_FLAG_CLAMP_U : 0) | (batch.clampV ? REMIXAPI_PARTICLE_BATCH_FLAG_CLAMP_V : 0);
+		info.texture = batch.texture->Hash();
+		std::memcpy(info.transform, world.matrix, sizeof(info.transform));
+		std::ranges::fill(info.emission, batch.emission);
+		info.softDistance = batch.softDistance;
+		info.skyLight = batch.lit ? 1.0f : 0.0f;
+		if (const auto status = api_.DrawParticleBatch(&info); !Succeeded(status) && !std::exchange(particlesRefused_, true))
+			log::error("the runtime refused particles, error {}", static_cast<int>(status));
 	}
 
 	remixapi_LightHandle Runtime::CreateLight(std::uint64_t hash, Vec3 position, const SphereEmitter& emitter)

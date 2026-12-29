@@ -29,13 +29,17 @@ cbuffer Lookup : register(b0)
 	uint  level;
 	uint  lookUpColor;
 	uint  lookUpOpacity;
+	uint  bands;
+	uint  bandHeight;
+	uint2 unused;
 };
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-	const float4 grey = mask.Load(int3(id.xy, level));
-	const float3 color = lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, row), 0).rgb : grey.rgb;
+	const float4 grey = mask.Load(int3(id.x, id.y % bandHeight, level));
+	const float  paletteLine = bands > 1 ? (id.y / bandHeight + 0.5) / bands : row;
+	const float3 color = lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, paletteLine), 0).rgb : grey.rgb;
 	const float  opacity = lookUpOpacity ? palette.SampleLevel(smooth, float2(grey.a, 1), 0).a : grey.a;
 	target[id.xy] = float4(color, opacity);
 }
@@ -47,6 +51,9 @@ void main(uint3 id : SV_DispatchThreadID)
 			std::uint32_t level;
 			std::uint32_t lookUpColor;
 			std::uint32_t lookUpOpacity;
+			std::uint32_t bands;
+			std::uint32_t bandHeight;
+			std::uint32_t unused[2];
 		};
 		static_assert(sizeof(ShaderInput) % 16 == 0);
 
@@ -103,12 +110,23 @@ void main(uint3 id : SV_DispatchThreadID)
 			ComPtr<ID3D11UnorderedAccessView>               target_;
 		};
 
-		ComPtr<ID3D11Texture2D> CreateTarget(ID3D11Device& device, const D3D11_TEXTURE2D_DESC& mask)
+		UINT SizeAt(UINT size, UINT level)
+		{
+			return std::max(size >> level, 1u);
+		}
+
+		// Smaller levels would squeeze several bands into one line of texels.
+		UINT LevelsFor(const D3D11_TEXTURE2D_DESC& mask, std::uint32_t bands)
+		{
+			return bands > 1 ? std::min(mask.MipLevels, static_cast<UINT>(std::bit_width(mask.Height))) : mask.MipLevels;
+		}
+
+		ComPtr<ID3D11Texture2D> CreateTarget(ID3D11Device& device, const D3D11_TEXTURE2D_DESC& mask, std::uint32_t bands)
 		{
 			D3D11_TEXTURE2D_DESC description{};
 			description.Width = mask.Width;
-			description.Height = mask.Height;
-			description.MipLevels = mask.MipLevels;
+			description.Height = mask.Height * bands;
+			description.MipLevels = LevelsFor(mask, bands);
 			description.ArraySize = 1;
 			description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 			description.SampleDesc.Count = 1;
@@ -119,9 +137,9 @@ void main(uint3 id : SV_DispatchThreadID)
 			return target;
 		}
 
-		UINT GroupsFor(UINT size, UINT level)
+		UINT GroupsFor(UINT size)
 		{
-			return (std::max(size >> level, 1u) + kGroupSize - 1) / kGroupSize;
+			return (size + kGroupSize - 1) / kGroupSize;
 		}
 	}
 
@@ -155,7 +173,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
 		D3D11_TEXTURE2D_DESC description;
 		picture->GetDesc(&description);
-		const auto target = CreateTarget(*device.Get(), description);
+		const auto target = CreateTarget(*device.Get(), description, lookup.bands);
 		if (!target)
 			return nullptr;
 
@@ -164,8 +182,9 @@ void main(uint3 id : SV_DispatchThreadID)
 		context->CSSetShader(shader_.Get(), nullptr, 0);
 		context->CSSetShaderResources(0, 2, views);
 		context->CSSetSamplers(0, 1, sampler_.GetAddressOf());
-		for (UINT level = 0; level < description.MipLevels; ++level) {
-			const ShaderInput            input{ lookup.row, level, lookup.color, lookup.opacity };
+		for (UINT level = 0; level < LevelsFor(description, lookup.bands); ++level) {
+			const UINT                   bandHeight = SizeAt(description.Height, level);
+			const ShaderInput            input{ lookup.row, level, lookup.color, lookup.opacity, lookup.bands, bandHeight, {} };
 			const D3D11_BUFFER_DESC      inputLayout{ sizeof(input), D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
 			const D3D11_SUBRESOURCE_DATA inputData{ &input, 0, 0 };
 			const CD3D11_UNORDERED_ACCESS_VIEW_DESC levelOnly(D3D11_UAV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R8G8B8A8_UNORM, level);
@@ -176,7 +195,7 @@ void main(uint3 id : SV_DispatchThreadID)
 				return nullptr;
 			context->CSSetConstantBuffers(0, 1, constants.GetAddressOf());
 			context->CSSetUnorderedAccessViews(0, 1, output.GetAddressOf(), nullptr);
-			context->Dispatch(GroupsFor(description.Width, level), GroupsFor(description.Height, level), 1);
+			context->Dispatch(GroupsFor(SizeAt(description.Width, level)), GroupsFor(bandHeight * lookup.bands), 1);
 		}
 		return target;
 	}

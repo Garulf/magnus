@@ -16,6 +16,7 @@ add_library(magnus_core STATIC
 	src/core/hash.cpp
 	src/core/lighting.cpp
 	src/core/mesh_decode.cpp
+	src/core/particles.cpp
 	src/core/settings.cpp
 	src/core/water.cpp)
 target_include_directories(magnus_core PUBLIC src)

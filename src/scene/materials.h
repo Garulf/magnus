@@ -13,6 +13,13 @@
 
 namespace magnus
 {
+	struct ParticlePicture
+	{
+		TextureRef texture;
+		// How many lines of a palette the texture holds on top of each other.
+		std::uint32_t bands{ 0 };
+	};
+
 	// Turns the game's lighting materials into Remix ones, sharing textures and equal materials.
 	class MaterialLibrary
 	{
@@ -27,11 +34,13 @@ namespace magnus
 		// The red of the vertex colours picks the line of the palette.
 		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
 
+		ParticlePicture ForParticles(const EffectSource& effect);
+
 		void ForgetUnused();
 
 	private:
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
-		TextureRef  ImportThroughPalette(const EffectSource& effect, float row);
+		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		MaterialRef Share(MaterialDescription description);
 
 		Runtime&                                                   runtime_;

@@ -5,6 +5,7 @@
 #include "game_headers.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace magnus
 {
@@ -29,6 +30,10 @@ namespace magnus
 		// How bright it shines in linear light, 1 being white on screen.
 		float Brightness() const;
 		float PaletteRow(float vertexRed) const;
+		// The effect's own share of the palette row.
+		float PaletteRed() const;
+		// Over how many units it fades out in front of a surface, if the game says so.
+		std::optional<float> SoftDistance() const;
 		// The state of this moment. The material holds the power of two of the brightness, the tint the rest.
 		EffectState Now() const;
 
@@ -41,5 +46,5 @@ namespace magnus
 	};
 
 	// Null for other shaders and for effects without a material.
-	const RE::BSEffectShaderProperty* EffectPropertyOf(RE::BSTriShape& shape);
+	const RE::BSEffectShaderProperty* EffectPropertyOf(const RE::BSGeometry& geometry);
 }

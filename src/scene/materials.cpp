@@ -109,17 +109,17 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row)
+	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
 	{
 		auto* mask = game::ViewOf(effect.Picture());
 		auto* palette = game::ViewOf(effect.Palette());
 		if (!mask || !palette)
 			return Import(effect.Picture(), TextureUse::kColor);
 
-		const PaletteBaker::Lookup lookup{ row, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
+		const PaletteBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
 		auto key = MixHash(HashText(game::NameOf(effect.Picture())), HashText(game::NameOf(effect.Palette())));
 		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
-		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u));
+		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | std::uint64_t{ bands } << 2);
 		auto& entry = textures_[key];
 		if (auto shared = entry.lock())
 			return shared;
@@ -138,7 +138,7 @@ namespace magnus
 
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
-		description.albedo = effect.Palette() ? ImportThroughPalette(effect, row) : Import(effect.Picture(), TextureUse::kColor);
+		description.albedo = effect.Palette() ? ImportThroughPalette(effect, row, 1) : Import(effect.Picture(), TextureUse::kColor);
 		description.litShare = effect.LitShare();
 		if (description.litShare < 1.0f) {
 			description.emissive = description.albedo;
@@ -147,6 +147,20 @@ namespace magnus
 		description.clampU = effect.ClampsU();
 		description.clampV = effect.ClampsV();
 		return Share(std::move(description));
+	}
+
+	ParticlePicture MaterialLibrary::ForParticles(const EffectSource& effect)
+	{
+		constexpr std::uint32_t kBands = 8;
+		constexpr UINT          kTallestBand = 1024;
+		if (!effect.Palette())
+			return { Import(effect.Picture(), TextureUse::kColor), 0 };
+
+		D3D11_TEXTURE2D_DESC description{};
+		if (auto* picture = game::TextureOf(effect.Picture()))
+			picture->GetDesc(&description);
+		const bool banded = effect.Has(Flag::kGrayscaleToPaletteColor) && description.Height <= kTallestBand;
+		return { ImportThroughPalette(effect, effect.PaletteRow(1.0f), banded ? kBands : 1), banded ? kBands : 0 };
 	}
 
 	void MaterialLibrary::ForgetUnused()

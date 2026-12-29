@@ -37,10 +37,10 @@ namespace magnus
 		}
 	}
 
-	const RE::BSEffectShaderProperty* EffectPropertyOf(RE::BSTriShape& shape)
+	const RE::BSEffectShaderProperty* EffectPropertyOf(const RE::BSGeometry& geometry)
 	{
 		static const REL::Relocation<const RE::NiRTTI*> effect{ RE::NiRTTI_BSEffectShaderProperty };
-		const auto* property = shape.GetGeometryRuntimeData().shaderProperty.get();
+		const auto* property = geometry.GetGeometryRuntimeData().shaderProperty.get();
 		return property && property->GetRTTI() == effect.get() && property->material ?
 		           static_cast<const RE::BSEffectShaderProperty*>(property) :
 		           nullptr;
@@ -70,7 +70,18 @@ namespace magnus
 
 	float EffectSource::PaletteRow(float vertexRed) const
 	{
-		return std::clamp(std::round(Finite(material_.baseColor.red, 1.0f) * vertexRed * kRowSteps) / kRowSteps, 0.0f, 1.0f);
+		return std::clamp(std::round(PaletteRed() * vertexRed * kRowSteps) / kRowSteps, 0.0f, 1.0f);
+	}
+
+	float EffectSource::PaletteRed() const
+	{
+		return Finite(material_.baseColor.red, 1.0f);
+	}
+
+	std::optional<float> EffectSource::SoftDistance() const
+	{
+		const float depth = material_.softFalloffDepth;
+		return Has(Flag::kSoftEffect) && std::isfinite(depth) && depth > 0.0f ? std::optional(depth) : std::nullopt;
 	}
 
 	EffectState EffectSource::Now() const

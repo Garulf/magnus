@@ -272,7 +272,7 @@ namespace magnus
 	}
 
 	ShapeTracker::ShapeTracker(Runtime& runtime, const Settings& settings) :
-		runtime_(runtime), settings_(settings), materials_(runtime, settings)
+		runtime_(runtime), settings_(settings), materials_(runtime, settings), particles_(runtime, settings, materials_)
 	{}
 
 	ShapeTracker::~ShapeTracker()
@@ -286,6 +286,8 @@ namespace magnus
 			Release(entry);
 		shapes_.clear();
 		skinnedNow_.clear();
+		particlesNow_.clear();
+		particles_.Clear();
 		reported_.clear();
 		meshes_.clear();
 		materials_.ForgetUnused();
@@ -296,6 +298,7 @@ namespace magnus
 		++frame_;
 		eye_ = eye;
 		skinnedNow_.clear();
+		particlesNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
 		Visit(root, excluded);
 		HideAndForget();
@@ -324,6 +327,11 @@ namespace magnus
 				TrackEffect(*shape, *effect);
 			else
 				Report(*shape, "no lighting shader");
+			return;
+		}
+		if (auto* particles = object.AsParticlesGeom()) {
+			if (settings_.particles)
+				particlesNow_.push_back(particles);
 			return;
 		}
 		auto* node = object.AsNode();
@@ -676,6 +684,13 @@ namespace magnus
 		}
 	}
 
+	void ShapeTracker::DrawParticles(const ViewAxes& view, Vec3 origin)
+	{
+		particles_.BeginFrame();
+		for (auto* system : particlesNow_)
+			particles_.Draw(*system, view, origin);
+	}
+
 	void ShapeTracker::HideAndForget()
 	{
 		const bool sweep = frame_ % kSweepEveryFrames == 0;
@@ -694,6 +709,7 @@ namespace magnus
 		}
 		if (sweep) {
 			std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.expired(); });
+			particles_.ForgetUnseen();
 			materials_.ForgetUnused();
 		}
 	}

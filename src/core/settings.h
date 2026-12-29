@@ -14,6 +14,7 @@ namespace magnus
 		bool  terrain{ true };
 		bool  water{ true };
 		bool  effects{ true };
+		bool  particles{ true };
 		bool  distantLod{ false };
 		float meshBudgetMs{ 4.0f };
 

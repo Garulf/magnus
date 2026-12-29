@@ -4,6 +4,7 @@
 #include "remix/runtime.h"
 #include "scene/index_readback.h"
 #include "scene/materials.h"
+#include "scene/particles.h"
 
 #include "game_headers.h"
 
@@ -35,6 +36,8 @@ namespace magnus
 		void Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye);
 		// Draws the characters of the last update, relative to the origin.
 		void DrawSkinned(Vec3 origin);
+		// Draws the particles of the last update, relative to the origin.
+		void DrawParticles(const ViewAxes& view, Vec3 origin);
 		void Clear();
 
 		std::size_t Count() const { return shapes_.size(); }
@@ -106,10 +109,12 @@ namespace magnus
 		Runtime&                                              runtime_;
 		const Settings&                                       settings_;
 		MaterialLibrary                                       materials_;
+		ParticleDrawer                                        particles_;
 		IndexReadback                                         sharedIndices_;
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
 		std::vector<Entry*>                                   skinnedNow_;
+		std::vector<RE::NiParticles*>                         particlesNow_;
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};

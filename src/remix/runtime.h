@@ -4,6 +4,7 @@
 #include "core/geometry.h"
 #include "core/lighting.h"
 #include "core/mesh_decode.h"
+#include "core/particles.h"
 #include "core/water.h"
 
 #include <remix_c.h>
@@ -118,6 +119,19 @@ namespace magnus
 		bool                           vertexAlpha{ false };
 	};
 
+	struct ParticleBatch
+	{
+		const Texture*                  texture{ nullptr };
+		std::span<const ParticleVertex> vertices{};
+		bool                            additive{ false };
+		// Whether the scene's light falls on it.
+		bool  lit{ true };
+		float emission{ 0.0f };
+		float softDistance{ 0.0f };
+		bool  clampU{ false };
+		bool  clampV{ false };
+	};
+
 	struct Camera
 	{
 		Vec3  position{};
@@ -160,6 +174,9 @@ namespace magnus
 		void DrawRetained(Vec3 tracedOrigin);
 		void SetCamera(const Camera& camera);
 		void DrawSkinned(const Mesh& mesh, std::span<const Affine> bones, const Affine& transform, const InstanceLook& look);
+
+		// Drawn over the traced picture, relative to the origin and in the game's axes.
+		void DrawParticles(const ParticleBatch& batch);
 
 		remixapi_LightHandle CreateLight(std::uint64_t hash, Vec3 position, const SphereEmitter& emitter);
 		void                 UpdateLight(remixapi_LightHandle light, std::uint64_t hash, Vec3 position, const SphereEmitter& emitter);
@@ -205,5 +222,6 @@ namespace magnus
 		Exports                                      exports_;
 		Microsoft::WRL::ComPtr<ID3D11Device>         device_;
 		std::vector<remixapi_RetainedInstanceUpdate> retainedUpdates_;
+		bool                                         particlesRefused_{ false };
 	};
 }

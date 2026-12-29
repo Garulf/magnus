@@ -110,6 +110,8 @@ namespace magnus
 		const auto camera = Describe(source, origin);
 		session.runtime->SetCamera(camera);
 		session.shapes.DrawSkinned(origin);
+		const auto view = game::ToGameTransform(source.world);
+		session.shapes.DrawParticles({ view.Column(0), view.Column(1), view.Column(2) }, origin);
 		session.lights.Draw(scene, origin);
 		LogFirstFrame(camera, game::ToVec3(source.world.translate));
 	}
