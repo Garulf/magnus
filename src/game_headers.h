@@ -16,7 +16,9 @@
 #include <RE/B/BSLightingShaderProperty.h>
 #include <RE/B/BSShaderManager.h>
 #include <RE/B/BSShadowLight.h>
+#include <RE/B/BSSubIndexTriShape.h>
 #include <RE/B/BSTriShape.h>
+#include <RE/G/GridCellArray.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/L/LockpickingMenu.h>
 #include <RE/M/Main.h>
@@ -37,6 +39,7 @@
 #include <RE/S/Sky.h>
 #include <RE/S/StatsMenu.h>
 #include <RE/S/Sun.h>
+#include <RE/T/TES.h>
 #include <RE/T/TESObjectCELL.h>
 #include <RE/T/TESWeather.h>
 #include <RE/U/UI.h>

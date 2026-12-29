@@ -1,14 +1,13 @@
-#include "scene/grass.h"
+#include "scene/copies.h"
 
 #include "core/hash.h"
 #include "log.h"
 #include "scene/game.h"
-#include "scene/index_readback.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <utility>
+#include <limits>
 
 namespace magnus
 {
@@ -29,12 +28,26 @@ namespace magnus
 			return std::sqrt(Dot(outside, outside));
 		}
 
-		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSGrassShaderProperty& property)
+		float ReachOf(float renderDistance)
+		{
+			return std::isfinite(renderDistance) && renderDistance > 0.0f ? renderDistance : kUsualDistance;
+		}
+
+		// The game keeps its own copy of what it gave to the graphics card. Only the low half of its size is set.
+		std::span<const std::uint16_t> HalvesOf(const RE::BSMultiStreamInstanceTriShape::InstanceGroup& group)
+		{
+			const auto& buffer = *group.vertexBuffer;
+			if (!buffer.m_data)
+				return {};
+			return { static_cast<const std::uint16_t*>(buffer.m_data), static_cast<std::uint32_t>(buffer.byteWidth) / sizeof(std::uint16_t) };
+		}
+
+		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSShaderProperty& property)
 		{
 			InstanceLook look;
 			if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
 				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
-			// Blades are cut out of their texture. Blending would only soften their edges, for many more rays.
+			// Blades and trees are cut out of their texture. Blending would only soften their edges, for many more rays.
 			look.alpha.blend = false;
 			look.alpha.source = AlphaState{}.source;
 			look.alpha.destination = AlphaState{}.destination;
@@ -44,23 +57,27 @@ namespace magnus
 		}
 	}
 
-	RE::BSGrassShaderProperty* GrassPropertyOf(const RE::BSGeometry& geometry)
+	std::optional<CopiedThing> CopiedThingOf(const RE::BSGeometry& geometry)
 	{
 		static const REL::Relocation<const RE::NiRTTI*> grass{ RE::NiRTTI_BSGrassShaderProperty };
-		auto* property = geometry.GetGeometryRuntimeData().shaderProperty.get();
-		return property && property->GetRTTI() == grass.get() ? static_cast<RE::BSGrassShaderProperty*>(property) : nullptr;
+		static const REL::Relocation<const RE::NiRTTI*> tree{ RE::NiRTTI_BSDistantTreeShaderProperty };
+		const auto* property = geometry.GetGeometryRuntimeData().shaderProperty.get();
+		const auto* type = property ? property->GetRTTI() : nullptr;
+		if (type == grass.get())
+			return CopiedThing::kGrass;
+		return type == tree.get() ? std::optional(CopiedThing::kDistantTree) : std::nullopt;
 	}
 
-	GrassTracker::GrassTracker(Runtime& runtime, const Settings& settings, MaterialLibrary& materials) :
+	CopiesTracker::CopiesTracker(Runtime& runtime, const Settings& settings, MaterialLibrary& materials) :
 		runtime_(runtime), settings_(settings), materials_(materials)
 	{}
 
-	GrassTracker::~GrassTracker()
+	CopiesTracker::~CopiesTracker()
 	{
 		Clear();
 	}
 
-	void GrassTracker::Clear()
+	void CopiesTracker::Clear()
 	{
 		for (const auto& [buffer, placed] : groups_) {
 			if (placed.retained)
@@ -70,19 +87,19 @@ namespace magnus
 		meshes_.clear();
 	}
 
-	void GrassTracker::BeginFrame()
+	void CopiesTracker::BeginFrame()
 	{
 		++frame_;
 	}
 
-	MeshRef GrassTracker::MeshOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property)
+	MeshRef CopiesTracker::MeshOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property)
 	{
 		const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
 		if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
 			return nullptr;
-		const auto material = materials_.ForGrass(property.GetBaseTexture());
+		const auto material = materials_.ForCopies(property.GetBaseTexture());
 		const auto& counts = shape.GetTrishapeRuntimeData();
-		const auto  source = MixHash(HashText("grass"), reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
+		const auto  source = MixHash(HashText("copies"), reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
 		const auto  sized = MixHash(source, (std::uint64_t{ counts.vertexCount } << 32) | counts.triangleCount);
 		const auto  key = MixHash(sized, reinterpret_cast<std::uintptr_t>(material.get()));
 		auto&       entry = meshes_[key];
@@ -91,7 +108,7 @@ namespace magnus
 
 		auto mesh = DecodeVertices(reinterpret_cast<const std::byte*>(buffers->rawVertexData), counts.vertexCount,
 			std::bit_cast<std::uint64_t>(buffers->vertexDesc), { .vertexAlpha = false });
-		// Blades take the light of the ground they stand on, or every second one would be dark.
+		// Flat blades and trees take the light of the ground they stand on, or every second one would be dark.
 		if (property.flags.any(Flag::kTwoSided)) {
 			for (auto& vertex : mesh.vertices) {
 				vertex.normal[0] = vertex.normal[1] = 0.0f;
@@ -108,35 +125,37 @@ namespace magnus
 		return created;
 	}
 
-	void GrassTracker::Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property)
+	void CopiesTracker::Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing)
 	{
-		const auto halves = DownloadShorts(*placed.source.Get());
-		const auto used = std::min(halves.size(), std::size_t{ group.instanceCount } * kHalvesPerTuft);
-		const auto tufts = DecodeTufts(std::span(halves).first(used), property.flags.any(Flag::kUniformScale));
-		const auto world = game::ToGameTransform(shape.world);
-		const bool fits = TuftsFillBox(tufts, world, game::ToVec3(group.center), game::ToVec3(group.size));
+		auto&       property = *shape.GetGeometryRuntimeData().shaderProperty;
+		const auto  halves = HalvesOf(group);
+		const auto  stride = halves.size() / group.instanceCount;
+		const auto  copies = thing == CopiedThing::kGrass ? DecodeTufts(halves, stride, property.flags.any(Flag::kUniformScale)) :
+		                                                        DecodeDistantTrees(halves, stride);
+		const auto  world = game::ToGameTransform(shape.world);
+		const char* name = shape.name.c_str();
 		if (settings_.verboseLog) {
-			const auto& first = tufts.empty() ? Affine{} : tufts.front();
-			log::debug("grass '{}': {} of {} tufts, {} halves, instance size {}, first at ({:.0f}, {:.0f}, {:.0f}), shape at ({:.0f}, {:.0f}, {:.0f}), box ({:.0f}, {:.0f}, {:.0f}) by ({:.0f}, {:.0f}, {:.0f}), {}",
-				shape.name.c_str() ? shape.name.c_str() : "", tufts.size(), group.instanceCount, halves.size(),
-				shape.GetMultiStreamTrishapeRuntimeData().instanceSize, first.m[0][3], first.m[1][3], first.m[2][3],
-				world.translation.x, world.translation.y, world.translation.z, group.center.x, group.center.y, group.center.z,
-				group.size.x, group.size.y, group.size.z, fits ? "shown" : "NOT in its box");
+			const auto at = copies.empty() ? Vec3{} : world.Apply(copies.front().Apply({}));
+			log::debug("{} '{}': {} of {} copies, {} halves each, first at ({:.0f}, {:.0f}, {:.0f}), box ({:.0f}, {:.0f}, {:.0f}) by ({:.0f}, {:.0f}, {:.0f}), seen from {:.0f}",
+				thing == CopiedThing::kGrass ? "grass" : "distant tree", name ? name : "", copies.size(), group.instanceCount, stride,
+				at.x, at.y, at.z, group.center.x, group.center.y, group.center.z, group.size.x, group.size.y, group.size.z,
+				shape.GetMultiStreamTrishapeRuntimeData().renderDistance);
 		}
-		if (!fits)
+		if (copies.empty())
 			return;
 		placed.mesh = MeshOf(shape, property);
 		if (!placed.mesh)
 			return;
-		placed.retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property), tufts);
+		placed.retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property), copies);
 		placed.visible = placed.retained != 0;
 	}
 
-	void GrassTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property, Vec3 eye, bool mayAdd)
+	void CopiesTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, bool mayAdd)
 	{
-		const auto& data = shape.GetMultiStreamTrishapeRuntimeData();
-		const float reach = std::isfinite(data.renderDistance) && data.renderDistance > 0.0f ? data.renderDistance : kUsualDistance;
+		auto& property = *shape.GetGeometryRuntimeData().shaderProperty;
 		mayAdd = mayAdd && game::TextureOf(property.GetBaseTexture());
+		const auto& data = shape.GetMultiStreamTrishapeRuntimeData();
+		const float reach = thing == CopiedThing::kDistantTree ? std::numeric_limits<float>::infinity() : ReachOf(data.renderDistance);
 		for (const auto* group : data.instanceGroups) {
 			auto* buffer = group && group->vertexBuffer ? reinterpret_cast<ID3D11Buffer*>(group->vertexBuffer->buffer) : nullptr;
 			if (!buffer || group->instanceCount == 0)
@@ -146,11 +165,11 @@ namespace magnus
 			if (DistanceTo(*group, eye) > (known ? reach * kKeepShare : reach))
 				continue;
 			if (!known) {
-				if (!std::exchange(mayAdd, false))
+				if (!mayAdd)
 					continue;
 				found = groups_.try_emplace(buffer).first;
 				found->second.source = buffer;
-				Place(found->second, *group, shape, property);
+				Place(found->second, *group, shape, thing);
 			}
 			auto& placed = found->second;
 			placed.lastSeen = frame_;
@@ -161,7 +180,7 @@ namespace magnus
 		}
 	}
 
-	void GrassTracker::HideUnseen()
+	void CopiesTracker::HideUnseen()
 	{
 		for (auto it = groups_.begin(); it != groups_.end();) {
 			auto& placed = it->second;

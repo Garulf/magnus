@@ -1,38 +1,45 @@
 #pragma once
 
-#include "core/grass.h"
+#include "core/copies.h"
 #include "core/settings.h"
 #include "remix/runtime.h"
 #include "scene/materials.h"
 
 #include "game_headers.h"
 
+#include <RE/B/BSDistantTreeShaderProperty.h>
 #include <RE/B/BSGrassShaderProperty.h>
 #include <RE/B/BSMultiStreamInstanceTriShape.h>
 
 #include <d3d11.h>
 #include <wrl/client.h>
 
+#include <optional>
 #include <unordered_map>
 
 namespace magnus
 {
-	// Null for shapes that are not grass.
-	RE::BSGrassShaderProperty* GrassPropertyOf(const RE::BSGeometry& geometry);
+	enum class CopiedThing
+	{
+		kGrass,
+		kDistantTree,
+	};
 
-	// Mirrors the game's grass into the runtime. The game draws one tuft in many places, in groups that come and go
-	// with the land around the player.
-	class GrassTracker
+	// Nothing for shapes the game draws only once.
+	std::optional<CopiedThing> CopiedThingOf(const RE::BSGeometry& geometry);
+
+	// Mirrors the game's grass and distant trees into the runtime. The game draws one tuft or tree in many places, in
+	// groups that come and go with the land around the player.
+	class CopiesTracker
 	{
 	public:
-		GrassTracker(Runtime& runtime, const Settings& settings, MaterialLibrary& materials);
-		~GrassTracker();
-		GrassTracker(const GrassTracker&) = delete;
-		GrassTracker& operator=(const GrassTracker&) = delete;
+		CopiesTracker(Runtime& runtime, const Settings& settings, MaterialLibrary& materials);
+		~CopiesTracker();
+		CopiesTracker(const CopiesTracker&) = delete;
+		CopiesTracker& operator=(const CopiesTracker&) = delete;
 
 		void BeginFrame();
-		// Adds at most one new group per call, and only if allowed, since each one is read back from the graphics card.
-		void Track(RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property, Vec3 eye, bool mayAdd);
+		void Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, bool mayAdd);
 		void HideUnseen();
 		void Clear();
 
@@ -49,8 +56,8 @@ namespace magnus
 			bool                                 visible{ false };
 		};
 
-		MeshRef MeshOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property);
-		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, RE::BSGrassShaderProperty& property);
+		MeshRef MeshOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property);
+		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);
 
 		Runtime&                                               runtime_;
 		const Settings&                                        settings_;

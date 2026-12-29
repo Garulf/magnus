@@ -89,6 +89,24 @@ namespace magnus
 			std::vector<std::span<const std::uint16_t>> triangles;
 		};
 
+		// Distant buildings of a loaded cell are turned off one by one: each cell has a stretch of the triangles.
+		// The first stretch keeps its numbers in other places than the rest.
+		std::vector<std::span<const std::uint16_t>> VisibleStretches(const RE::BSSubIndexTriShape& shape, std::span<const std::uint16_t> indices)
+		{
+			const auto& data = shape.GetSubIndexedTrishapeRuntimeData();
+			if (data.nonSegmented || !data.segmentData || data.numSegments == 0)
+				return { indices };
+			std::vector<std::span<const std::uint16_t>> stretches;
+			for (std::uint32_t i = 0; i < data.numSegments; ++i) {
+				const auto&       segment = data.segmentData[i];
+				const std::size_t count = std::size_t{ i == 0 ? segment.numTris : segment.unkTriCount } * 3;
+				const bool        visible = (i == 0 ? segment.flags : segment.unkFlags) != 0;
+				if (visible && count > 0 && segment.index + count <= indices.size())
+					stretches.push_back(indices.subspan(segment.index, count));
+			}
+			return stretches;
+		}
+
 		std::uint64_t DescriptorOf(const RE::BSGraphics::VertexDesc& layout)
 		{
 			return std::bit_cast<std::uint64_t>(layout);
@@ -104,8 +122,11 @@ namespace magnus
 			const auto        indices = buffers->rawIndexData ?
 			                                std::span<const std::uint16_t>(buffers->rawIndexData, indexCount) :
 			                                sharedIndices.Read(reinterpret_cast<ID3D11Buffer*>(buffers->indexBuffer), indexCount);
+			auto stretches = shape.GetType() == ShapeType::kSubIndexTriShape && !indices.empty() ?
+			                     VisibleStretches(static_cast<const RE::BSSubIndexTriShape&>(shape), indices) :
+			                     std::vector{ indices };
 			return { reinterpret_cast<const std::byte*>(buffers->rawVertexData), counts.vertexCount, DescriptorOf(buffers->vertexDesc),
-				{ indices } };
+				std::move(stretches) };
 		}
 
 		ShapeSource SkinnedSource(const RE::NiSkinInstance& skin)
@@ -197,7 +218,19 @@ namespace magnus
 				hash = HashBytes(&*tint, sizeof(*tint), hash);
 			if (const auto* alpha = geometry.alphaProperty.get())
 				hash = MixHash(hash, alpha->alphaFlags | static_cast<std::uint64_t>(alpha->alphaThreshold) << 16);
+			if (shape.GetType() == ShapeType::kSubIndexTriShape) {
+				const auto& data = static_cast<const RE::BSSubIndexTriShape&>(shape).GetSubIndexedTrishapeRuntimeData();
+				for (std::uint32_t i = 0; data.segmentData && i < data.numSegments; ++i)
+					hash = MixHash(hash, i == 0 ? data.segmentData[i].flags : data.segmentData[i].unkFlags);
+			}
 			return MixHash(hash, property.flags.underlying());
+		}
+
+		// Changes when other parts of a distant shape are covered by the detailed land.
+		std::uint64_t CoverHash(const RE::BSTriShape& shape, const DetailedLand& detailed)
+		{
+			const auto& bound = shape.worldBound;
+			return detailed.Reaches(game::ToVec3(bound.center), bound.radius) ? HashBytes(&detailed, sizeof(detailed)) : 0;
 		}
 
 		std::uint64_t IdentityOfWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property)
@@ -273,7 +306,7 @@ namespace magnus
 
 	ShapeTracker::ShapeTracker(Runtime& runtime, const Settings& settings) :
 		runtime_(runtime), settings_(settings), materials_(runtime, settings), particles_(runtime, settings, materials_),
-		grass_(runtime, settings, materials_)
+		copies_(runtime, settings, materials_)
 	{}
 
 	ShapeTracker::~ShapeTracker()
@@ -289,7 +322,7 @@ namespace magnus
 		skinnedNow_.clear();
 		particlesNow_.clear();
 		particles_.Clear();
-		grass_.Clear();
+		copies_.Clear();
 		reported_.clear();
 		meshes_.clear();
 		materials_.ForgetUnused();
@@ -299,7 +332,11 @@ namespace magnus
 	{
 		++frame_;
 		eye_ = eye;
-		grass_.BeginFrame();
+		if (const auto now = game::LoadedLand(eye); now != detailed_) {
+			detailed_ = now;
+			log::debug("detailed land around ({:.0f}, {:.0f}), {:.0f} to each side", now.centerX, now.centerY, now.halfSize);
+		}
+		copies_.BeginFrame();
 		skinnedNow_.clear();
 		particlesNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
@@ -328,8 +365,8 @@ namespace magnus
 				TrackWater(*shape, *water);
 			else if (const auto* effect = EffectPropertyOf(*shape))
 				TrackEffect(*shape, *effect);
-			else if (auto* grass = GrassPropertyOf(*shape))
-				TrackGrass(*shape, *grass);
+			else if (const auto thing = CopiedThingOf(*shape))
+				TrackCopies(*shape, *thing);
 			else
 				Report(*shape, "no lighting shader");
 			return;
@@ -368,7 +405,10 @@ namespace magnus
 			return;
 		}
 
-		auto* entry = Refresh(shape, IdentityOf(shape, property), skinned, [&](Entry& stale) { Build(stale, property); });
+		auto identity = IdentityOf(shape, property);
+		if (property.flags.any(Flag::kLODLandscape))
+			identity = MixHash(identity, CoverHash(shape, detailed_));
+		auto* entry = Refresh(shape, identity, skinned, [&](Entry& stale) { Build(stale, property); });
 		if (!entry)
 			return;
 		if (terrain)
@@ -393,7 +433,10 @@ namespace magnus
 			Report(shape, "water, ripples or distant");
 			return;
 		}
-		if (auto* entry = Refresh(shape, IdentityOfWater(shape, property), false, [&](Entry& stale) { BuildWater(stale, property); })) {
+		auto identity = IdentityOfWater(shape, property);
+		if (property.waterFlags.any(WaterFlag::kLODWater))
+			identity = MixHash(identity, CoverHash(shape, detailed_));
+		if (auto* entry = Refresh(shape, identity, false, [&](Entry& stale) { BuildWater(stale, property); })) {
 			Report(shape, "none, the water is shown");
 			Place(*entry);
 		}
@@ -418,13 +461,14 @@ namespace magnus
 		}
 	}
 
-	void ShapeTracker::TrackGrass(RE::BSTriShape& shape, RE::BSGrassShaderProperty& property)
+	void ShapeTracker::TrackCopies(RE::BSTriShape& shape, CopiedThing thing)
 	{
-		if (!settings_.grass || shape.GetType() != ShapeType::kMultiStreamInstanceTriShape) {
-			Report(shape, "grass, turned off or unsupported");
+		const bool wanted = thing == CopiedThing::kGrass ? settings_.grass : settings_.distantLod;
+		if (!wanted || shape.GetType() != ShapeType::kMultiStreamInstanceTriShape) {
+			Report(shape, "copies, turned off or unsupported");
 			return;
 		}
-		grass_.Track(static_cast<RE::BSMultiStreamInstanceTriShape&>(shape), property, eye_, BudgetLeft());
+		copies_.Track(static_cast<RE::BSMultiStreamInstanceTriShape&>(shape), thing, eye_, BudgetLeft());
 	}
 
 	template <class Builder>
@@ -533,6 +577,10 @@ namespace magnus
 		std::vector<std::uint32_t> indices;
 		for (const auto triangles : source.triangles)
 			AppendTriangles(triangles, mesh.vertices.size(), indices);
+		if (property.flags.any(Flag::kLODLandscape)) {
+			FillMissingNormals(mesh.vertices, indices);
+			SinkCoveredLand(mesh, indices, game::ToGameTransform(shape.world), detailed_);
+		}
 		if (indices.empty())
 			return;
 		FillMissingNormals(mesh.vertices, indices);
@@ -560,6 +608,8 @@ namespace magnus
 		std::vector<std::uint32_t> indices;
 		for (const auto triangles : source.triangles)
 			AppendTriangles(triangles, mesh.vertices.size(), indices);
+		if (property.waterFlags.any(RE::BSWaterShaderProperty::WaterFlag::kLODWater))
+			DropCovered(mesh, indices, game::ToGameTransform(shape.world), detailed_);
 		if (indices.empty())
 			return;
 		FillMissingNormals(mesh.vertices, indices);
@@ -707,7 +757,7 @@ namespace magnus
 
 	void ShapeTracker::HideAndForget()
 	{
-		grass_.HideUnseen();
+		copies_.HideUnseen();
 		const bool sweep = frame_ % kSweepEveryFrames == 0;
 		for (auto it = shapes_.begin(); it != shapes_.end();) {
 			auto& entry = it->second;

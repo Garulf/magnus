@@ -1,8 +1,9 @@
 #pragma once
 
+#include "core/distant_land.h"
 #include "core/settings.h"
 #include "remix/runtime.h"
-#include "scene/grass.h"
+#include "scene/copies.h"
 #include "scene/index_readback.h"
 #include "scene/materials.h"
 #include "scene/particles.h"
@@ -88,7 +89,7 @@ namespace magnus
 		void Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property);
 		void TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property);
 		void TrackEffect(RE::BSTriShape& shape, const RE::BSEffectShaderProperty& property);
-		void TrackGrass(RE::BSTriShape& shape, RE::BSGrassShaderProperty& property);
+		void TrackCopies(RE::BSTriShape& shape, CopiedThing thing);
 		// The shape's entry, rebuilt when its identity changed. Null when there is no time left or it has no mesh.
 		template <class Builder>
 		Entry* Refresh(RE::BSTriShape& shape, std::uint64_t identity, bool skinned, Builder&& build);
@@ -112,7 +113,7 @@ namespace magnus
 		const Settings&                                       settings_;
 		MaterialLibrary                                       materials_;
 		ParticleDrawer                                        particles_;
-		GrassTracker                                          grass_;
+		CopiesTracker                                         copies_;
 		IndexReadback                                         sharedIndices_;
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
@@ -121,6 +122,7 @@ namespace magnus
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};
+		DetailedLand                                          detailed_;
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };
 		Clock::time_point                                     deadline_{};

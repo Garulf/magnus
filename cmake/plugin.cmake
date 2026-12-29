@@ -40,7 +40,7 @@ add_library(Magnus SHARED
 	src/remix/runtime.cpp
 	src/renderer.cpp
 	src/scene/effects.cpp
-	src/scene/grass.cpp
+	src/scene/copies.cpp
 	src/scene/index_readback.cpp
 	src/scene/lights.cpp
 	src/scene/materials.cpp

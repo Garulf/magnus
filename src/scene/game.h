@@ -1,10 +1,14 @@
 #pragma once
 
+#include "core/distant_land.h"
 #include "core/geometry.h"
 
 #include "game_headers.h"
 
 #include <d3d11.h>
+
+#include <cmath>
+#include <cstdlib>
 
 namespace magnus::game
 {
@@ -43,6 +47,22 @@ namespace magnus::game
 	inline bool IsHidden(const RE::NiAVObject& object)
 	{
 		return object.GetFlags().any(RE::NiAVObject::Flag::kHidden);
+	}
+
+	// The cells around the player that are loaded in full.
+	inline DetailedLand LoadedLand(Vec3 eye)
+	{
+		constexpr std::uint32_t kUsualGrid = 5;
+		constexpr std::uint32_t kLargestGrid = 25;
+		constexpr int           kFarthestLag = 2;
+
+		const int   eyeX = static_cast<int>(std::floor(eye.x / kCellSize));
+		const int   eyeY = static_cast<int>(std::floor(eye.y / kCellSize));
+		const auto* world = RE::TES::GetSingleton();
+		const auto  grid = world && world->gridCells ? world->gridCells->length : 0;
+		const int   across = static_cast<int>(grid % 2 == 1 && grid <= kLargestGrid ? grid : kUsualGrid);
+		const bool  believable = world && std::abs(world->currentGridX - eyeX) <= kFarthestLag && std::abs(world->currentGridY - eyeY) <= kFarthestLag;
+		return believable ? DetailedLand::Around(world->currentGridX, world->currentGridY, across) : DetailedLand::Around(eyeX, eyeY, across);
 	}
 
 	inline RE::ShadowSceneNode* WorldScene()

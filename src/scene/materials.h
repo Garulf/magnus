@@ -34,7 +34,7 @@ namespace magnus
 		// The red of the vertex colours picks the line of the palette.
 		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
 
-		MaterialRef ForGrass(const RE::NiSourceTexture* picture);
+		MaterialRef ForCopies(const RE::NiSourceTexture* picture);
 
 		ParticlePicture ForParticles(const EffectSource& effect);
 

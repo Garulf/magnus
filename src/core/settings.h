@@ -16,7 +16,7 @@ namespace magnus
 		bool  grass{ true };
 		bool  effects{ true };
 		bool  particles{ true };
-		bool  distantLod{ false };
+		bool  distantLod{ true };
 		float meshBudgetMs{ 4.0f };
 
 		bool  vertexColors{ true };

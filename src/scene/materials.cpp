@@ -149,7 +149,7 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	MaterialRef MaterialLibrary::ForGrass(const RE::NiSourceTexture* picture)
+	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture)
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
