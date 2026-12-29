@@ -2,6 +2,7 @@
 
 #include "log.h"
 #include "scene/game.h"
+#include "scene/roots.h"
 
 #include <utility>
 
@@ -9,6 +10,9 @@ namespace magnus
 {
 	namespace
 	{
+		// Long enough for the grass and distant land of a new place to appear.
+		constexpr std::uint64_t kSettledFrames = 600;
+
 		bool AnyMenuOpen(std::initializer_list<std::string_view> names)
 		{
 			auto* ui = RE::UI::GetSingleton();
@@ -123,7 +127,10 @@ namespace magnus
 
 		session.sky.Update();
 		// The game keeps the hands far from the player, for a camera of their own.
-		session.shapes.Update(scene, player->Get3D(true), game::ToVec3(source.world.translate));
+		const auto roots = SceneRoots(scene, !player->GetParentCell()->IsInteriorCell());
+		if (settings_.verboseLog && session.framesInPlace++ == kSettledFrames)
+			LogRoots(roots);
+		session.shapes.Update(roots, player->Get3D(true), game::ToVec3(source.world.translate));
 		const auto* hands = settings_.hands ? HandsCamera() : nullptr;
 		if (hands)
 			session.shapes.AddHands(*player->Get3D(true), game::ToVec3(source.world.translate) - game::ToVec3(hands->world.translate));
@@ -151,6 +158,7 @@ namespace magnus
 		if (Loading()) {
 			session_->shapes.Clear();
 			session_->lights.Clear();
+			session_->framesInPlace = 0;
 		}
 		auto*      camera = Loading() || WorldCovered() ? nullptr : WorldCamera();
 		const bool trace = camera != nullptr;

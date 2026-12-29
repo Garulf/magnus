@@ -7,6 +7,7 @@
 #include "scene/shapes.h"
 #include "scene/sky.h"
 
+#include <cstdint>
 #include <memory>
 
 namespace magnus
@@ -29,6 +30,7 @@ namespace magnus
 			LightTracker             lights;
 			SkyBridge                sky;
 			RenderOrigin             origin;
+			std::uint64_t            framesInPlace{ 0 };
 		};
 
 		bool Start();

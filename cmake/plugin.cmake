@@ -46,6 +46,7 @@ add_library(Magnus SHARED
 	src/scene/materials.cpp
 	src/scene/palette_bake.cpp
 	src/scene/particles.cpp
+	src/scene/roots.cpp
 	src/scene/shapes.cpp
 	src/scene/sky.cpp)
 target_precompile_headers(Magnus PRIVATE src/pch.h)

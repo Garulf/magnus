@@ -18,6 +18,7 @@
 #include <array>
 #include <chrono>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -34,8 +35,8 @@ namespace magnus
 		ShapeTracker(const ShapeTracker&) = delete;
 		ShapeTracker& operator=(const ShapeTracker&) = delete;
 
-		// Walks the scene below root, leaving out one branch. Some effects fade by the angle the eye sees them at.
-		void Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye);
+		// Walks the scene below the roots, leaving out one branch. Some effects fade by the angle the eye sees them at.
+		void Update(std::span<RE::NiAVObject* const> roots, const RE::NiAVObject* excluded, Vec3 eye);
 		// Adds the player's hands to the last update. The game keeps them elsewhere: they belong shift away from there.
 		void AddHands(RE::NiAVObject& hands, Vec3 shift);
 		// Draws the characters and hands of the last update, relative to the origin.

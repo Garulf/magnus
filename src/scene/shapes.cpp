@@ -336,7 +336,7 @@ namespace magnus
 		materials_.ForgetUnused();
 	}
 
-	void ShapeTracker::Update(RE::NiAVObject& root, const RE::NiAVObject* excluded, Vec3 eye)
+	void ShapeTracker::Update(std::span<RE::NiAVObject* const> roots, const RE::NiAVObject* excluded, Vec3 eye)
 	{
 		++frame_;
 		eye_ = eye;
@@ -349,7 +349,8 @@ namespace magnus
 		handsNow_.clear();
 		particlesNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
-		Visit(root, excluded);
+		for (auto* root : roots)
+			Visit(*root, excluded);
 		HideAndForget();
 	}
 
