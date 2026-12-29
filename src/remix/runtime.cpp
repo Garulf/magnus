@@ -76,8 +76,8 @@ namespace magnus
 			blend.textureColorArg2Source = look.vertexColors ? kArgumentVertexColor : kArgumentNone;
 			blend.textureColorOperation = kModulate;
 			blend.textureAlphaArg1Source = kArgumentTexture;
-			blend.textureAlphaArg2Source = kArgumentNone;
-			blend.textureAlphaOperation = kSelectFirstArgument;
+			blend.textureAlphaArg2Source = look.vertexAlpha ? kArgumentVertexColor : kArgumentNone;
+			blend.textureAlphaOperation = look.vertexAlpha ? kModulate : kSelectFirstArgument;
 			blend.tFactor = 0xFFFFFFFFu;
 			blend.writeMask = kWriteAllChannels;
 			return blend;

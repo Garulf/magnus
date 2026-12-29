@@ -109,6 +109,7 @@ namespace magnus
 		remixapi_InstanceCategoryFlags categories{ 0 };
 		bool                           doubleSided{ false };
 		bool                           vertexColors{ false };
+		bool                           vertexAlpha{ false };
 	};
 
 	struct Camera

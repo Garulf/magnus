@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -54,6 +55,10 @@ namespace magnus
 	struct DecodeOptions
 	{
 		bool vertexColors{ true };
+		// Without it the alpha of the vertex colours holds something else, such as how far a branch sways.
+		bool vertexAlpha{ true };
+		// Hair textures are grey. The green of the vertex colours says how much of this colour each vertex takes.
+		std::optional<Vec3> hairTint{};
 		// Face shapes keep positions apart from the other attributes, four floats per vertex.
 		std::span<const float> separatePositions{};
 	};

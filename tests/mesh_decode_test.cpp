@@ -74,6 +74,29 @@ TEST_CASE("vertex colours can be turned off")
 	CHECK(mesh.vertices[0].color == 0xFFFFFFFFu);
 }
 
+TEST_CASE("vertex alpha is opaque where the game does not use it")
+{
+	const auto packed = TypicalVertex();
+	const auto mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor, { .vertexAlpha = false });
+	CHECK(mesh.vertices[0].color == 0xFF112233u);
+}
+
+TEST_CASE("hair takes its tint by the green of the vertex colour")
+{
+	PackedVertex packed;
+	packed.Attribute<float>(0, { 0, 0, 0, 0 }).Attribute<std::uint8_t>(5, { 9, 255, 9, 0x44 });
+	const DecodeOptions options{ .hairTint = Vec3{ 1.0f, 0.6f, 0.2f } };
+	CHECK(DecodeVertices(packed.bytes.data(), 1, packed.descriptor, options).vertices[0].color == 0x44FF9933u);
+
+	PackedVertex untinted;
+	untinted.Attribute<float>(0, { 0, 0, 0, 0 }).Attribute<std::uint8_t>(5, { 9, 0, 9, 0x44 });
+	CHECK(DecodeVertices(untinted.bytes.data(), 1, untinted.descriptor, options).vertices[0].color == 0x44FFFFFFu);
+
+	PackedVertex plain;
+	plain.Attribute<float>(0, { 0, 0, 0, 0 });
+	CHECK(DecodeVertices(plain.bytes.data(), 1, plain.descriptor, options).vertices[0].color == 0xFFFF9933u);
+}
+
 TEST_CASE("bone weights are normalized and never empty")
 {
 	PackedVertex packed;

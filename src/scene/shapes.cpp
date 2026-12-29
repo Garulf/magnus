@@ -4,6 +4,8 @@
 #include "log.h"
 #include "scene/game.h"
 
+#include <RE/B/BSLightingShaderMaterialHairTint.h>
+
 #include <algorithm>
 #include <span>
 
@@ -136,6 +138,13 @@ namespace magnus
 			return skin ? skin->skinPartition->partitions[0].buffData : shape.GetGeometryRuntimeData().rendererData;
 		}
 
+		std::optional<Vec3> HairTintOf(const RE::BSLightingShaderMaterialBase& material)
+		{
+			if (material.GetFeature() != RE::BSShaderMaterial::Feature::kHairTint)
+				return std::nullopt;
+			return game::ToVec3(static_cast<const RE::BSLightingShaderMaterialHairTint&>(material).tintColor);
+		}
+
 		// Changes whenever the game gives the shape other geometry, textures or render state.
 		std::uint64_t IdentityOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property)
 		{
@@ -161,6 +170,8 @@ namespace magnus
 				for (const auto& layer : static_cast<const RE::BSLightingShaderMaterialLandscape&>(material).landscapeDiffuseTexture)
 					mix(game::TextureOf(layer.get()));
 			}
+			if (const auto tint = HairTintOf(material))
+				hash = HashBytes(&*tint, sizeof(*tint), hash);
 			if (const auto* alpha = geometry.alphaProperty.get())
 				hash = MixHash(hash, alpha->alphaFlags | static_cast<std::uint64_t>(alpha->alphaThreshold) << 16);
 			return MixHash(hash, property.flags.underlying());
@@ -173,6 +184,7 @@ namespace magnus
 				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 			look.doubleSided = property.flags.any(Flag::kTwoSided);
 			look.vertexColors = vertexColors;
+			look.vertexAlpha = vertexColors && property.flags.any(Flag::kVertexAlpha);
 			if (property.flags.any(Flag::kDynamicDecal))
 				look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC;
 			else if (property.flags.any(Flag::kDecal))
@@ -227,8 +239,13 @@ namespace magnus
 
 	void ShapeTracker::Visit(RE::NiAVObject& object, const RE::NiAVObject* excluded)
 	{
-		if (&object == excluded || game::IsHidden(object))
+		if (&object == excluded)
 			return;
+		if (game::IsHidden(object)) {
+			if (auto* shape = object.AsTriShape())
+				Report(*shape, "hidden by the game");
+			return;
+		}
 		if (auto* shape = object.AsTriShape()) {
 			if (auto* property = LightingPropertyOf(*shape))
 				Track(*shape, *property);
@@ -296,6 +313,8 @@ namespace magnus
 		}
 		if (terrain)
 			Report(shape, "none, the ground is shown");
+		else if (entry.look.alpha.blend)
+			Report(shape, "none, it is shown blended");
 		if (entry.skinned)
 			skinnedNow_.push_back(&entry);
 		else
@@ -313,10 +332,11 @@ namespace magnus
 		const auto* buffers = BuffersOf(shape);
 		const auto& counts = shape.GetTrishapeRuntimeData();
 		const auto& bound = shape.worldBound;
-		log::debug("missing: {} | '{}' {} feature {} | centre ({:.0f}, {:.0f}, {:.0f}) radius {:.0f} | {} vertices, {} triangles, raw data {} {}",
+		log::debug("missing: {} | '{}' {} feature {} | centre ({:.0f}, {:.0f}, {:.0f}) radius {:.0f} | {} vertices, {} triangles, raw data {} {} | alpha state {:#x}, material alpha {:.2f}, flags {:#x}",
 			reason, shape.name.c_str() ? shape.name.c_str() : "", shader ? shader->name : "no shader",
 			material ? static_cast<int>(material->GetFeature()) : -1, bound.center.x, bound.center.y, bound.center.z, bound.radius,
-			counts.vertexCount, counts.triangleCount, buffers && buffers->rawVertexData, buffers && buffers->rawIndexData);
+			counts.vertexCount, counts.triangleCount, buffers && buffers->rawVertexData, buffers && buffers->rawIndexData,
+			runtime.alphaProperty ? runtime.alphaProperty->alphaFlags : 0, property ? property->alpha : -1.0f, property ? property->flags.underlying() : 0);
 	}
 
 	std::vector<Surface> ShapeTracker::SplitSurfaces(const RE::BSLightingShaderProperty& property, const DecodedMesh& mesh,
@@ -354,7 +374,8 @@ namespace magnus
 		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape);
 
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
-		DecodeOptions options{ .vertexColors = vertexColors };
+		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = property.flags.any(Flag::kVertexAlpha),
+			.hairTint = HairTintOf(*MaterialOf(property)) };
 
 		DecodedMesh   mesh;
 		std::uint64_t positionsHash = 0;
@@ -376,7 +397,7 @@ namespace magnus
 		FillMissingNormals(mesh.vertices, indices);
 
 		auto surfaces = SplitSurfaces(property, mesh, std::move(indices));
-		entry.look = LookOf(shape, property, vertexColors);
+		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 			return;

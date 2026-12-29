@@ -76,10 +76,19 @@ namespace magnus
 			return { in[0], in[1], in[2] };
 		}
 
-		std::uint32_t ToArgb(const std::byte* rgba)
+		std::uint32_t ToArgb(const std::byte* rgba, bool withAlpha)
 		{
 			const auto channel = [&](int i) { return std::to_integer<std::uint32_t>(rgba[i]); };
-			return channel(3) << 24 | channel(0) << 16 | channel(1) << 8 | channel(2);
+			return (withAlpha ? channel(3) : 0xFFu) << 24 | channel(0) << 16 | channel(1) << 8 | channel(2);
+		}
+
+		std::uint32_t TintHair(std::uint32_t argb, Vec3 tint)
+		{
+			const float share = static_cast<float>(argb >> 8 & 0xFF) / 255.0f;
+			const auto  channel = [share](float value) {
+				return static_cast<std::uint32_t>(std::lround(std::clamp(1.0f + (value - 1.0f) * share, 0.0f, 1.0f) * 255.0f));
+			};
+			return (argb & 0xFF000000u) | channel(tint.x) << 16 | channel(tint.y) << 8 | channel(tint.z);
 		}
 
 		void AppendBones(const std::byte* data, DecodedMesh& out)
@@ -169,7 +178,9 @@ namespace magnus
 				const std::byte* n = source + layout.normal;
 				StoreVector(vertex.normal, Normalize({ SignedByte(n[0]), SignedByte(n[1]), SignedByte(n[2]) }, { 0, 0, 1 }));
 			}
-			vertex.color = options.vertexColors && layout.color != VertexLayout::kAbsent ? ToArgb(source + layout.color) : kWhite;
+			vertex.color = options.vertexColors && layout.color != VertexLayout::kAbsent ? ToArgb(source + layout.color, options.vertexAlpha) : kWhite;
+			if (options.hairTint)
+				vertex.color = TintHair(vertex.color, *options.hairTint);
 			if (layout.skinning != VertexLayout::kAbsent)
 				AppendBones(source + layout.skinning, mesh);
 			if (layout.terrain != VertexLayout::kAbsent)
