@@ -64,12 +64,17 @@ namespace
 		std::chrono::seconds     film{ 0s };
 	};
 
-	const std::vector<Stop> kTour{
+	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
+	// a run of its own. MAGNUS_CHECK_TOUR=inn picks the second one.
+	const std::vector<Stop> kVillage{
 		{ "village_noon", "coc Riverwood", { "tgm", "fw 81a", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
 		{ "village_morning", "", { "set gamehour to 8" }, 12s },
 		{ "village_third_person", "", {}, 8s, true, 10s },
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
-		{ "inn", "coc WhiterunBanneredMare", { "set gamehour to 12" }, 15s, false, 15s },
+	};
+	const std::vector<Stop> kInn{
+		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+		{ "inn_third_person", "", {}, 6s, true, 10s },
 	};
 
 	bool ShadersReady()
@@ -114,8 +119,8 @@ namespace
 	class Tour
 	{
 	public:
-		Tour(std::filesystem::path folder, std::string prefix, bool traced) :
-			folder_(std::move(folder)), prefix_(std::move(prefix)), ready_(!traced)
+		Tour(const std::vector<Stop>& stops, std::filesystem::path folder, std::string prefix, bool traced) :
+			stops_(stops), folder_(std::move(folder)), prefix_(std::move(prefix)), ready_(!traced)
 		{}
 
 		void OnPresent(IDXGISwapChain* swapChain)
@@ -135,7 +140,7 @@ namespace
 				WaitForShaders(swapChain);
 				break;
 			case Phase::kSettle:
-				if (Elapsed() >= kTour[stop_].settle)
+				if (Elapsed() >= stops_[stop_].settle)
 					FinishStop(swapChain);
 				break;
 			case Phase::kFilm:
@@ -208,7 +213,7 @@ namespace
 
 		void BeginStop()
 		{
-			const auto& stop = kTour[stop_];
+			const auto& stop = stops_[stop_];
 			spdlog::info("stop: {}", stop.name);
 			if (stop.travel.empty()) {
 				Settle();
@@ -249,7 +254,7 @@ namespace
 
 		void Settle()
 		{
-			const auto& stop = kTour[stop_];
+			const auto& stop = stops_[stop_];
 			for (const auto& command : stop.commands)
 				RunCommand(command);
 			SKSE::GetTaskInterface()->AddTask([thirdPerson = stop.thirdPerson] {
@@ -273,13 +278,13 @@ namespace
 
 		void FinishStop(IDXGISwapChain* swapChain)
 		{
-			if (MenuOpen(RE::MessageBoxMenu::MENU_NAME) && Elapsed() < kTour[stop_].settle + 10s) {
+			if (MenuOpen(RE::MessageBoxMenu::MENU_NAME) && Elapsed() < stops_[stop_].settle + 10s) {
 				CloseMessageBox();
 				return;
 			}
 			LogFrameTimes();
-			spdlog::info("{}: mean brightness {:.1f}", kTour[stop_].name, Save(swapChain, kTour[stop_].name));
-			if (kTour[stop_].film > 0s)
+			spdlog::info("{}: mean brightness {:.1f}", stops_[stop_].name, Save(swapChain, stops_[stop_].name));
+			if (stops_[stop_].film > 0s)
 				BeginFilm(swapChain);
 			else
 				NextStop();
@@ -289,9 +294,9 @@ namespace
 		{
 			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
 			if (SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer))))
-				recorder_ = std::make_unique<magnus::tools::Recorder>(buffer.Get(), (folder_ / std::format("{}_{}", prefix_, kTour[stop_].name)).string());
+				recorder_ = std::make_unique<magnus::tools::Recorder>(buffer.Get(), (folder_ / std::format("{}_{}", prefix_, stops_[stop_].name)).string());
 			if (!recorder_ || !recorder_->Ready()) {
-				spdlog::error("{}: no video", kTour[stop_].name);
+				spdlog::error("{}: no video", stops_[stop_].name);
 				recorder_.reset();
 				NextStop();
 				return;
@@ -302,7 +307,7 @@ namespace
 
 		void Film(IDXGISwapChain* swapChain)
 		{
-			const float progress = std::chrono::duration<float>(Elapsed()) / std::chrono::duration<float>(kTour[stop_].film);
+			const float progress = std::chrono::duration<float>(Elapsed()) / std::chrono::duration<float>(stops_[stop_].film);
 			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
 			if (progress < 1.0f && SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer)))) {
 				recorder_->Add(buffer.Get());
@@ -310,7 +315,7 @@ namespace
 					std::fmod(firstHeading_ + progress * 2.0f * std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
 				return;
 			}
-			spdlog::info("{}: filmed, {} frames were too fast for the disk", kTour[stop_].name, recorder_->Dropped());
+			spdlog::info("{}: filmed, {} frames were too fast for the disk", stops_[stop_].name, recorder_->Dropped());
 			recorder_.reset();
 			RE::PlayerCharacter::GetSingleton()->data.angle.z = firstHeading_;
 			NextStop();
@@ -318,11 +323,12 @@ namespace
 
 		void NextStop()
 		{
-			if (++stop_ == kTour.size())
+			if (++stop_ == stops_.size())
 				Quit("done");
 			BeginStop();
 		}
 
+		const std::vector<Stop>& stops_;
 		std::filesystem::path   folder_;
 		std::string             prefix_;
 		Phase                   phase_{ Phase::kMenu };
@@ -367,18 +373,11 @@ namespace
 			Quit("the present call could not be hooked");
 	}
 
-	bool RunIsTraced()
-	{
-		char       text[8]{};
-		const auto length = GetEnvironmentVariableA("MAGNUS_CHECK_TRACED", text, sizeof(text));
-		return length == 1 && text[0] == '1';
-	}
-
-	std::string RunName()
+	std::string Environment(const char* name)
 	{
 		char       text[64]{};
-		const auto length = GetEnvironmentVariableA("MAGNUS_CHECK_NAME", text, sizeof(text));
-		return length > 0 && length < sizeof(text) ? text : "run";
+		const auto length = GetEnvironmentVariableA(name, text, sizeof(text));
+		return length < sizeof(text) ? text : "";
 	}
 
 	void OnMessage(SKSE::MessagingInterface::Message* message)
@@ -405,12 +404,13 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
 	const auto logs = SKSE::log::log_directory();
 	if (!logs)
 		return false;
-	const auto name = RunName();
+	const auto name = Environment("MAGNUS_CHECK_NAME");
+	const auto& stops = Environment("MAGNUS_CHECK_TOUR") == "inn" ? kInn : kVillage;
 	const auto folder = *logs / "MagnusCheck";
 	std::filesystem::create_directories(folder);
 	spdlog::set_default_logger(std::make_shared<spdlog::logger>("check",
 		std::make_shared<spdlog::sinks::basic_file_sink_mt>((folder / (name + ".log")).string(), true)));
 	spdlog::flush_on(spdlog::level::info);
-	tour = new Tour(folder, name, RunIsTraced());
+	tour = new Tour(stops, folder, name, Environment("MAGNUS_CHECK_TRACED") == "1");
 	return SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 }
