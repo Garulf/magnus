@@ -30,6 +30,8 @@ namespace magnus
 
 		float sunRotationOffset{ 0.0f };
 		bool  closedInteriorsDark{ true };
+
+		float interiorExposure{ -1.5f };
 	};
 
 	// Reads "key = value" lines under [sections]. Unknown keys and unreadable values keep their defaults.

@@ -85,6 +85,7 @@ namespace magnus
 			runtime_.SetGameValue("__sky.interior", interior ? "1" : "0");
 			// Exposure darkens a night, but a dim room should not turn into one.
 			runtime_.SetGameValue("__sky.nightCompensation", interior ? "0" : "1");
+			runtime_.SetGameValue("__sky.exposureBias", std::format("{:.2f}", interior ? settings_.interiorExposure : 0.0f).c_str());
 		}
 		if (closed_ != closed)
 			runtime_.SetGameValue("__sky.settings", closed ? kNoDaylight : "");

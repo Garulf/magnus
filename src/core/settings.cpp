@@ -78,6 +78,7 @@ namespace magnus
 			{ "lights.intensity", Bind(settings.lightIntensity, 0.0f, 1000.0f) },
 			{ "sky.sunrotationoffset", Bind(settings.sunRotationOffset, -360.0f, 360.0f) },
 			{ "sky.closedinteriorsdark", Bind(settings.closedInteriorsDark) },
+			{ "picture.interiorexposure", Bind(settings.interiorExposure, -8.0f, 8.0f) },
 		};
 
 		std::string section;
