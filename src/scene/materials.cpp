@@ -149,6 +149,15 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
+	MaterialRef MaterialLibrary::ForGrass(const RE::NiSourceTexture* picture)
+	{
+		MaterialDescription description;
+		description.roughness = settings_.roughness;
+		description.albedo = Import(picture, TextureUse::kColor);
+		description.clampU = description.clampV = true;
+		return Share(std::move(description));
+	}
+
 	ParticlePicture MaterialLibrary::ForParticles(const EffectSource& effect)
 	{
 		constexpr std::uint32_t kBands = 8;

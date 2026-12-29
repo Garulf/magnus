@@ -11,6 +11,7 @@ add_executable(magnus_tests
 	alpha_state_test.cpp
 	effect_test.cpp
 	geometry_test.cpp
+	grass_test.cpp
 	hash_test.cpp
 	lighting_test.cpp
 	mesh_decode_test.cpp

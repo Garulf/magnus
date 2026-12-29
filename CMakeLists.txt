@@ -13,6 +13,7 @@ add_library(magnus_core STATIC
 	src/core/alpha_state.cpp
 	src/core/effect.cpp
 	src/core/geometry.cpp
+	src/core/grass.cpp
 	src/core/hash.cpp
 	src/core/lighting.cpp
 	src/core/mesh_decode.cpp

@@ -165,7 +165,8 @@ namespace magnus
 		// Moves the vertices of a live mesh, which keeps its place in the renderer's history.
 		bool RefreshMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
 
-		RetainedHandle CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look);
+		// With copies, the mesh is drawn once for each of them, placed relative to the transform.
+		RetainedHandle CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look, std::span<const Affine> copies = {});
 		void           DestroyRetained(RetainedHandle handle);
 		void           MoveRetained(RetainedHandle handle, const Affine& transform);
 		void           ShowRetained(RetainedHandle handle, bool visible);

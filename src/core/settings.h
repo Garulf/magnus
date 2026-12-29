@@ -13,6 +13,7 @@ namespace magnus
 		bool  skinned{ true };
 		bool  terrain{ true };
 		bool  water{ true };
+		bool  grass{ true };
 		bool  effects{ true };
 		bool  particles{ true };
 		bool  distantLod{ false };

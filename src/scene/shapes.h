@@ -2,6 +2,7 @@
 
 #include "core/settings.h"
 #include "remix/runtime.h"
+#include "scene/grass.h"
 #include "scene/index_readback.h"
 #include "scene/materials.h"
 #include "scene/particles.h"
@@ -87,6 +88,7 @@ namespace magnus
 		void Track(RE::BSTriShape& shape, RE::BSLightingShaderProperty& property);
 		void TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property);
 		void TrackEffect(RE::BSTriShape& shape, const RE::BSEffectShaderProperty& property);
+		void TrackGrass(RE::BSTriShape& shape, RE::BSGrassShaderProperty& property);
 		// The shape's entry, rebuilt when its identity changed. Null when there is no time left or it has no mesh.
 		template <class Builder>
 		Entry* Refresh(RE::BSTriShape& shape, std::uint64_t identity, bool skinned, Builder&& build);
@@ -110,6 +112,7 @@ namespace magnus
 		const Settings&                                       settings_;
 		MaterialLibrary                                       materials_;
 		ParticleDrawer                                        particles_;
+		GrassTracker                                          grass_;
 		IndexReadback                                         sharedIndices_;
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;

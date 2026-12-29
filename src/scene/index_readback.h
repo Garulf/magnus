@@ -10,6 +10,9 @@
 
 namespace magnus
 {
+	// The whole buffer, read back from the graphics card, which waits for it. Empty when it cannot be read.
+	std::vector<std::uint16_t> DownloadShorts(ID3D11Buffer& source);
+
 	// Ground tiles share an index buffer of which the game keeps no copy in memory. This reads it back from the
 	// graphics card, once per buffer. Use it on the render thread only.
 	class IndexReadback

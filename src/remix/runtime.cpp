@@ -373,9 +373,17 @@ namespace magnus
 		return Succeeded(SubmitMesh(hash, mesh, surfaces, MeshUpdate::kRefresh, handle));
 	}
 
-	Runtime::RetainedHandle Runtime::CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	Runtime::RetainedHandle Runtime::CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look, std::span<const Affine> copies)
 	{
-		auto           blend = DescribeBlend(look);
+		auto blend = DescribeBlend(look);
+
+		remixapi_InstanceInfoGpuInstancingEXT many{};
+		many.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_GPU_INSTANCING_EXT;
+		many.instanceTransforms_values = reinterpret_cast<const remixapi_Transform*>(copies.data());
+		many.instanceTransforms_count = static_cast<std::uint32_t>(copies.size());
+		if (!copies.empty())
+			blend.pNext = &many;
+
 		const auto     info = DescribeInstance(mesh, transform, look, &blend);
 		RetainedHandle handle = 0;
 		return Succeeded(exports_.createRetained(&info, &handle)) ? handle : 0;

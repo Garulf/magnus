@@ -272,7 +272,8 @@ namespace magnus
 	}
 
 	ShapeTracker::ShapeTracker(Runtime& runtime, const Settings& settings) :
-		runtime_(runtime), settings_(settings), materials_(runtime, settings), particles_(runtime, settings, materials_)
+		runtime_(runtime), settings_(settings), materials_(runtime, settings), particles_(runtime, settings, materials_),
+		grass_(runtime, settings, materials_)
 	{}
 
 	ShapeTracker::~ShapeTracker()
@@ -288,6 +289,7 @@ namespace magnus
 		skinnedNow_.clear();
 		particlesNow_.clear();
 		particles_.Clear();
+		grass_.Clear();
 		reported_.clear();
 		meshes_.clear();
 		materials_.ForgetUnused();
@@ -297,6 +299,7 @@ namespace magnus
 	{
 		++frame_;
 		eye_ = eye;
+		grass_.BeginFrame();
 		skinnedNow_.clear();
 		particlesNow_.clear();
 		deadline_ = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float, std::milli>(settings_.meshBudgetMs));
@@ -325,6 +328,8 @@ namespace magnus
 				TrackWater(*shape, *water);
 			else if (const auto* effect = EffectPropertyOf(*shape))
 				TrackEffect(*shape, *effect);
+			else if (auto* grass = GrassPropertyOf(*shape))
+				TrackGrass(*shape, *grass);
 			else
 				Report(*shape, "no lighting shader");
 			return;
@@ -411,6 +416,15 @@ namespace magnus
 			Animate(*entry, effect);
 			Place(*entry);
 		}
+	}
+
+	void ShapeTracker::TrackGrass(RE::BSTriShape& shape, RE::BSGrassShaderProperty& property)
+	{
+		if (!settings_.grass || shape.GetType() != ShapeType::kMultiStreamInstanceTriShape) {
+			Report(shape, "grass, turned off or unsupported");
+			return;
+		}
+		grass_.Track(static_cast<RE::BSMultiStreamInstanceTriShape&>(shape), property, eye_, BudgetLeft());
 	}
 
 	template <class Builder>
@@ -693,6 +707,7 @@ namespace magnus
 
 	void ShapeTracker::HideAndForget()
 	{
+		grass_.HideUnseen();
 		const bool sweep = frame_ % kSweepEveryFrames == 0;
 		for (auto it = shapes_.begin(); it != shapes_.end();) {
 			auto& entry = it->second;
