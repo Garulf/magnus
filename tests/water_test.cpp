@@ -46,6 +46,14 @@ TEST_CASE("water without glints stays real water on top")
 	CHECK(still.mirror == 1.0f);
 }
 
+TEST_CASE("ripples are as steep as the game's")
+{
+	CHECK(SteepnessOf({ 0.7f, 0.63f, 0.47f }, false) == doctest::Approx(0.744f).epsilon(0.01));
+	CHECK(SteepnessOf({ 0.7f, 0.63f, 0.47f }, true) == doctest::Approx(0.354f).epsilon(0.01));
+	CHECK(SteepnessOf({ 5.0f, 0.0f, 0.0f }, false) == 1.0f);
+	CHECK(SteepnessOf({ std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f }, false) == 1.0f);
+}
+
 TEST_CASE("water without usable values gets the usual ones")
 {
 	const float nan = std::numeric_limits<float>::quiet_NaN();

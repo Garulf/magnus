@@ -49,6 +49,16 @@ namespace magnus
 		};
 	}
 
+	float SteepnessOf(const std::array<float, 3>& shares, bool flows)
+	{
+		constexpr float kOnRiver = 0.5f;
+		constexpr float kSteepest = 1.0f;
+		// The runtime lays two pictures over each other, which makes ripples as much steeper as chance adds them up.
+		constexpr float kLayers = 2.0f;
+		const float     squares = flows ? kOnRiver * kOnRiver : shares[0] * shares[0] + shares[1] * shares[1] + shares[2] * shares[2];
+		return std::isfinite(squares) ? std::min(std::sqrt(squares / kLayers), kSteepest) : kSteepest;
+	}
+
 	void MapWavesToWorld(std::span<SceneVertex> vertices, const GameTransform& world)
 	{
 		for (auto& vertex : vertices) {

@@ -13,6 +13,7 @@
 #include <RE/S/State.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <ranges>
@@ -248,7 +249,9 @@ namespace magnus
 		const auto deep = RE::NiColor{ material.deepWaterColor.red, material.deepWaterColor.green, material.deepWaterColor.blue };
 
 		MaterialDescription description;
-		description.normal = Import(material.normalTexture1.get(), TextureUse::kNormal);
+		const bool  flows = current > 0.0f;
+		const auto* ripples = flows && game::ViewOf(material.normalTexture4.get()) ? material.normalTexture4.get() : material.normalTexture1.get();
+		description.normal = Import(ripples, TextureUse::kNormal);
 		description.water = LookOf({
 			.shallowColor = game::ToVec3(material.shallowWaterColor),
 			.deepColor = game::ToVec3(deep),
@@ -258,11 +261,12 @@ namespace magnus
 			.sparklePower = material.sunSparklePower,
 		});
 		description.water->current = current;
+		description.water->steepness = SteepnessOf(std::to_array(material.amplitudeA), flows);
 		const auto& look = *description.water;
-		log::debug("water: fog {:.0f}, fresnel {:.2f}, sparkle {:.2f} to the power of {:.0f}, waves {:.0f} {:.0f} {:.0f} by {:.2f} {:.2f} {:.2f}, scroll ({:.3f}, {:.3f}); mirror {:.1f}, glints {:.2f}",
+		log::debug("water: fog {:.0f}, fresnel {:.2f}, sparkle {:.2f} to the power of {:.0f}, waves {:.0f} {:.0f} {:.0f} by {:.2f} {:.2f} {:.2f}, scroll ({:.3f}, {:.3f}); mirror {:.1f}, glints {:.2f}, ripples of '{}' by {:.2f}",
 			material.aboveWaterFogDistFar, material.fresnelAmount, material.sunSparkleMagnitude, material.sunSparklePower,
 			material.uvScaleA[0], material.uvScaleA[1], material.uvScaleA[2], material.amplitudeA[0], material.amplitudeA[1], material.amplitudeA[2],
-			material.normalScroll1.x, material.normalScroll1.y, look.mirror, look.sparkle);
+			material.normalScroll1.x, material.normalScroll1.y, look.mirror, look.sparkle, game::NameOf(ripples), look.steepness);
 		return Share(std::move(description));
 	}
 

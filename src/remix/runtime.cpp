@@ -503,8 +503,9 @@ namespace magnus
 				waves.secondaryNormalMotion[0] = -look.current * kSwellPace * kSwellScale / kWaveTile;
 				waves.secondaryNormalMotion[1] = 0.0f;
 			}
-			waves.flags |= REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_IN_SCATTER | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_REFLECTION_SCALE |
-			               REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SPARKLE;
+			waves.flags |= REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_NORMAL_INTENSITY | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_IN_SCATTER |
+			               REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_REFLECTION_SCALE | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SPARKLE;
+			waves.normalIntensity = look.steepness;
 			waves.inScatterColor[0] = look.scatter.x;
 			waves.inScatterColor[1] = look.scatter.y;
 			waves.inScatterColor[2] = look.scatter.z;

@@ -2,6 +2,7 @@
 
 #include "core/mesh_decode.h"
 
+#include <array>
 #include <span>
 
 namespace magnus
@@ -31,6 +32,8 @@ namespace magnus
 		float sparklePower{ 1.0f };
 		// Units per second along the first texture coordinate. Still water only has drifting waves.
 		float current{ 0.0f };
+		// How steep its ripples are, in shares of what their picture holds.
+		float steepness{ 1.0f };
 
 		friend bool operator==(const WaterLook&, const WaterLook&) = default;
 	};
@@ -38,6 +41,9 @@ namespace magnus
 	// The game blends a fog of the water's colours over the bed. Light that fades with the same tint over the same
 	// depth takes its place.
 	WaterLook LookOf(const WaterKind& kind);
+
+	// The game mixes three pictures of ripples on still water, each by its own share. On a river it takes one at half its height.
+	float SteepnessOf(const std::array<float, 3>& shares, bool flows);
 
 	// Lays the wave picture over the world, so that neighbouring planes continue each other's waves.
 	void MapWavesToWorld(std::span<SceneVertex> vertices, const GameTransform& world);
