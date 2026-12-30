@@ -76,6 +76,17 @@ TEST_CASE("a flicker keeps the intensity and changes only the tint")
 	CHECK(SplitBrightness(std::numeric_limits<float>::quiet_NaN()).tint == 0.0f);
 }
 
+TEST_CASE("embers are lifted off the surface they lie on")
+{
+	SceneVertex vertices[]{ { .position = { 1, 2, 3 }, .normal = { 0, 0, 1 } }, { .position = { 0, 0, 0 }, .normal = { -1, 0, 0 } } };
+	Lift(vertices, 0.5f);
+	CHECK(vertices[0].position[2] == 3.5f);
+	CHECK(vertices[0].position[0] == 1.0f);
+	CHECK(vertices[1].position[0] == -0.5f);
+	CHECK(IsHotSurface("GlowAddMesh"));
+	CHECK_FALSE(IsHotSurface("Glow02:0"));
+}
+
 TEST_CASE("cards that only stand in for light are told from fire")
 {
 	CHECK(OnlyFakesLight("LightBeam01", "", false, false));

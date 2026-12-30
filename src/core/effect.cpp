@@ -72,15 +72,28 @@ namespace magnus
 		tint = ToDisplay(usable / intensity);
 	}
 
+	bool IsHotSurface(std::string_view shape)
+	{
+		static constexpr std::string_view kNames[]{ "glowadd" };
+		return ContainsAny(shape, kNames);
+	}
+
+	void Lift(std::span<SceneVertex> vertices, float height)
+	{
+		for (auto& vertex : vertices) {
+			for (std::size_t axis = 0; axis < 3; ++axis)
+				vertex.position[axis] += vertex.normal[axis] * height;
+		}
+	}
+
 	bool OnlyFakesLight(std::string_view shape, std::string_view texture, bool falloff, bool soft)
 	{
 		static constexpr std::string_view kStandIns[]{ "beam", "godray", "lightray", "sunray", "lightshaft", "sunshaft", "lightcone",
 			"volumetric", "flare", "halo", "mist", "fog", "cloud" };
 		static constexpr std::string_view kGlowSprites[]{ "glowfill", "glowsoft", "glowspot", "glowcard", "glowsprite" };
 		static constexpr std::string_view kGlow[]{ "glow" };
-		static constexpr std::string_view kHotSurfaces[]{ "glowadd" };
 
-		if (ContainsAny(shape, kHotSurfaces))
+		if (IsHotSurface(shape))
 			return false;
 		if (ContainsAny(shape, kStandIns) || ContainsAny(texture, kStandIns) || ContainsAny(texture, kGlowSprites))
 			return true;

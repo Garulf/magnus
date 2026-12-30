@@ -43,6 +43,11 @@ namespace magnus
 		float tint;
 	};
 
+	// Embers drawn over the very surface that glows, where a ray would meet the surface first.
+	bool IsHotSurface(std::string_view shape);
+
+	void Lift(std::span<SceneVertex> vertices, float height);
+
 	// Glow cards, beams and mist stand in for light and air, which the path tracer makes itself.
 	bool OnlyFakesLight(std::string_view shape, std::string_view texture, bool falloff, bool soft);
 }

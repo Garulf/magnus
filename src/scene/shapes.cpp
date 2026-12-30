@@ -698,6 +698,11 @@ namespace magnus
 			return;
 		FillMissingNormals(mesh.vertices, indices);
 
+		constexpr float kAboveSurface = 0.15f;
+		const char*     name = shape.name.c_str() ? shape.name.c_str() : "";
+		if (IsHotSurface(name))
+			Lift(mesh.vertices, kAboveSurface);
+
 		const float          red = MeanRed(mesh.vertices);
 		std::vector<Surface> surfaces;
 		surfaces.push_back({ std::move(indices), materials_.ForEffect(effect, red) });
@@ -707,9 +712,9 @@ namespace magnus
 		}
 		if (settings_.verboseLog) {
 			const auto now = effect.Now();
-			log::debug("effect '{}': picture {}, palette {}, line {:.2f}, brightness {:.2f}, lit {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}), opacity {:.2f}, texture at ({:.2f}, {:.2f})",
-				shape.name.c_str() ? shape.name.c_str() : "", game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), effect.PaletteRow(red),
-				effect.Brightness(), effect.LitShare(), now.tint.x, now.tint.y, now.tint.z, now.opacity, now.textureOffset[0], now.textureOffset[1]);
+			log::debug("effect '{}': picture {}, palette {}, line {:.2f}, brightness {:.2f}, lit {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}), opacity {:.2f} facing, {:.2f} aside, texture at ({:.2f}, {:.2f})",
+				name, game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), effect.PaletteRow(red),
+				effect.Brightness(), effect.LitShare(), now.tint.x, now.tint.y, now.tint.z, now.opacity * (now.falloff ? now.falloff->At(1.0f) : 1.0f), now.opacity * (now.falloff ? now.falloff->At(0.0f) : 1.0f), now.textureOffset[0], now.textureOffset[1]);
 		}
 
 		if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
