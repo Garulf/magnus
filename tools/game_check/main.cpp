@@ -23,6 +23,7 @@
 #include <RE/U/UI.h>
 #include <RE/U/UIMessageQueue.h>
 
+#include "common/light_study.h"
 #include "common/picture.h"
 #include "common/recorder.h"
 
@@ -74,17 +75,19 @@ namespace
 		bool                     meet{ false };
 		// Films without turning.
 		bool                     still{ false };
+		// Also saves pictures of the traced view that each lack one kind of light.
+		bool                     study{ false };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
 	// a run of its own. MAGNUS_CHECK_TOUR=inn picks the second one.
 	const std::vector<Stop> kVillage{
-		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
+		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s, false, false, false, true },
 		// Grass and leaves in the wind.
 		{ "village_wind", "", {}, 5s, false, 10s, false, false, true },
-		{ "village_morning", "", { "set gamehour to 8" }, 12s },
+		{ "village_morning", "", { "set gamehour to 8" }, 12s, false, 0s, false, false, false, true },
 		{ "village_third_person", "", {}, 8s, true, 10s },
-		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
+		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s, false, false, false, true },
 		// A steel sword and a torch, by day.
 		{ "village_hands", "", { "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true },
 		// Last, because the player leaves the place that the other stops share.
@@ -200,7 +203,7 @@ namespace
 	{
 	public:
 		Tour(const std::vector<Stop>& stops, std::filesystem::path folder, std::string prefix, bool traced) :
-			stops_(stops), folder_(std::move(folder)), prefix_(std::move(prefix)), ready_(!traced)
+			stops_(stops), folder_(std::move(folder)), prefix_(std::move(prefix)), traced_(traced), ready_(!traced)
 		{}
 
 		void OnPresent(IDXGISwapChain* swapChain)
@@ -224,6 +227,9 @@ namespace
 				if (Elapsed() >= stops_[stop_].settle)
 					FinishStop(swapChain);
 				break;
+			case Phase::kStudy:
+				Study(swapChain);
+				break;
 			case Phase::kFilm:
 				Film(swapChain);
 				break;
@@ -237,6 +243,7 @@ namespace
 			kTravel,
 			kShaders,
 			kSettle,
+			kStudy,
 			kFilm
 		};
 
@@ -382,10 +389,51 @@ namespace
 			LogFrameTimes();
 			LogGameLight();
 			spdlog::info("{}: mean brightness {:.1f}", stops_[stop_].name, Save(swapChain, stops_[stop_].name));
+			if (traced_ && stops_[stop_].study)
+				BeginStudy(swapChain);
+			else
+				LeaveStill(swapChain);
+		}
+
+		void LeaveStill(IDXGISwapChain* swapChain)
+		{
 			if (stops_[stop_].film > 0s)
 				BeginFilm(swapChain);
 			else
 				NextStop();
+		}
+
+		void BeginStudy(IDXGISwapChain* swapChain)
+		{
+			if (!lights_)
+				lights_ = std::make_unique<magnus::tools::LightStudy>();
+			if (!lights_->Ready()) {
+				spdlog::error("the runtime cannot be reached, no light study");
+				LeaveStill(swapChain);
+				return;
+			}
+			lights_->HoldExposure(true);
+			studied_ = 0;
+			lights_->TakeOut(magnus::tools::LightSwitches()[studied_]);
+			Enter(Phase::kStudy);
+		}
+
+		void Study(IDXGISwapChain* swapChain)
+		{
+			constexpr auto kTimeToClear = 2000ms;
+			if (Elapsed() < kTimeToClear)
+				return;
+			const auto  switches = magnus::tools::LightSwitches();
+			const auto& light = switches[studied_];
+			spdlog::info("{} {}: mean brightness {:.1f}", stops_[stop_].name, light.name, Save(swapChain, stops_[stop_].name + "_" + light.name));
+			lights_->PutBack(light);
+			if (++studied_ < switches.size()) {
+				lights_->TakeOut(switches[studied_]);
+				Enter(Phase::kStudy);
+				return;
+			}
+			lights_->HoldExposure(false);
+			LeaveStill(swapChain);
 		}
 
 		void BeginFilm(IDXGISwapChain* swapChain)
@@ -400,6 +448,7 @@ namespace
 				return;
 			}
 			firstHeading_ = RE::PlayerCharacter::GetSingleton()->data.angle.z;
+			spdlog::info("{}: filming starts", stops_[stop_].name);
 			Enter(Phase::kFilm);
 		}
 
@@ -443,6 +492,9 @@ namespace
 		float                   firstHeading_{ 0.0f };
 		bool                    drawn_{ true };
 		std::unique_ptr<magnus::tools::Recorder> recorder_;
+		std::unique_ptr<magnus::tools::LightStudy> lights_;
+		std::size_t             studied_{ 0 };
+		bool                    traced_;
 		bool                    ready_;
 	};
 
