@@ -12,7 +12,7 @@ Magnus is an SKSE plugin that hands Skyrim's scene to RTX Remix every frame and 
 It is a port of [Fallout 4 RTX](https://github.com/Kim2091/Fallout-4-RTX) by Kim2091.
 
 > [!WARNING]
-> This is an early version. It has only run on one computer (Linux, GeForce RTX 5080, Skyrim 1.7.104), in Riverwood and the Bannered Mare. Expect missing objects and wrong colours. The newest parts, marked below, have not been checked in the game yet.
+> This is an early version. It has only run on one computer (Linux, GeForce RTX 5080, Skyrim 1.7.104), in Riverwood, Dawnstar and the Bannered Mare. Expect missing objects and wrong colours.
 {% endblock %}
 
 {% block install %}
@@ -56,19 +56,18 @@ If the picture is still Skyrim's own, look in `Documents/My Games/Skyrim Special
 | Characters and creatures | skinned on the graphics card, faces follow speech |
 | Ground | shown, its textures blended |
 | Lamps, fires, spells | as spheres; spotlights shine in every direction |
-| Sun, sky, weather | the runtime's sky, moved by the game's clock |
+| Sun, sky, weather | the runtime's sky, moved by the game's clock; its clouds are not the game's |
 | Interface | drawn by the game on top |
-| Water | clear, with moving waves; rivers do not flow |
+| Water | mirrors, glints and scatters light by the game's values; rivers flow along the game's currents, with coarser ripples than in the game |
 | Flames, waterfalls, smoke, sparks | shown |
-| Grass, distant land and buildings | shown |
+| Grass, distant land, buildings and trees | shown |
 | Grass and leaves in the wind | near you |
-| Distant trees | written, not checked yet |
 | First-person arms | shown |
 | The game's colour grade | shown |
 | Fog, sky and golden mornings in the game's own colours | shown, the haze a little thinner than in the game |
 | Skin colour | shown |
 | Specular highlights and gloss maps | shown, on ground and bare skin fainter than in the game |
-| Moss and snow on rocks, logs and roofs | written, not checked yet |
+| Moss and snow on rocks, logs and roofs | shown |
 | Metal | shown, duller than in the game |
 | Leaving out the game's own drawing of the world | works; `SkipGameWorld=0` turns it off |
 
