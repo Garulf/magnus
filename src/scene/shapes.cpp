@@ -136,6 +136,27 @@ namespace magnus
 				std::move(stretches) };
 		}
 
+		// How far a ray goes before it meets the shape.
+		std::optional<float> DistanceTo(const ShapeSource& source, const GameTransform& world, Vec3 origin, Vec3 direction)
+		{
+			const auto                 mesh = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, { .vertexColors = false });
+			std::vector<std::uint32_t> indices;
+			for (const auto triangles : source.triangles)
+				AppendTriangles(triangles, mesh.vertices.size(), indices);
+
+			const auto           place = [&](std::uint32_t index) {
+				const auto& position = mesh.vertices[index].position;
+				return world.Apply({ position[0], position[1], position[2] });
+			};
+			std::optional<float> nearest;
+			for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+				const auto distance = MeetTriangle(origin, direction, place(indices[i]), place(indices[i + 1]), place(indices[i + 2]));
+				if (distance && (!nearest || *distance < *nearest))
+					nearest = distance;
+			}
+			return nearest;
+		}
+
 		ShapeSource SkinnedSource(const RE::NiSkinInstance& skin)
 		{
 			const auto& partitions = *skin.skinPartition;
@@ -303,6 +324,14 @@ namespace magnus
 			look.vertexAlpha = vertexColors && UsesVertexAlpha(property);
 			look.categories = DecalCategoryOf(property);
 			return look;
+		}
+
+		// The game hangs the light of a torch or lantern on a node of this name.
+		bool HoldsLamp(const RE::BSTriShape& shape)
+		{
+			constexpr float                kLargestLamp = 40.0f;
+			static const RE::BSFixedString kLampNode("AttachLight");
+			return shape.worldBound.radius < kLargestLamp && shape.parent && shape.parent->GetObjectByName(kLampNode);
 		}
 
 		InstanceLook LookNow(InstanceLook look, bool inHands)
@@ -595,6 +624,33 @@ namespace magnus
 			runtime.alphaProperty ? runtime.alphaProperty->alphaFlags : 0, property ? property->alpha : -1.0f, property ? property->flags.underlying() : 0);
 	}
 
+	void ShapeTracker::LogSunBlockers(Vec3 towardsSun)
+	{
+		constexpr std::uint64_t kEveryFrames = 300;
+		if (!settings_.verboseLog || frame_ < nextSunReport_)
+			return;
+		nextSunReport_ = frame_ + kEveryFrames;
+		int found = 0;
+		for (const auto& [address, entry] : shapes_) {
+			if (entry.lastSeen != frame_ || !entry.mesh || entry.skinned || !entry.visible)
+				continue;
+			auto&       shape = *entry.shape;
+			const auto& bounds = shape.worldBound;
+			if (!MeetsBall(eye_, towardsSun, game::ToVec3(bounds.center), bounds.radius))
+				continue;
+			const auto distance = DistanceTo(RigidSource(shape, sharedIndices_), game::ToGameTransform(shape.world), eye_, towardsSun);
+			if (!distance)
+				continue;
+			++found;
+			const auto* property = LightingPropertyOf(shape);
+			log::debug("towards the sun: '{}' {:.0f} away, middle ({:.0f}, {:.0f}, {:.0f}) radius {:.0f}, distant {}, lets the sun pass {}, blended {}, cut out {}, flags {:#x}",
+				shape.name.c_str() ? shape.name.c_str() : "", *distance, bounds.center.x, bounds.center.y, bounds.center.z, bounds.radius,
+				property && IsDistantLod(*property), entry.look.passesSunlight, entry.look.alpha.blend, entry.look.alpha.test, property ? property->flags.underlying() : 0);
+		}
+		log::debug("towards the sun ({:.2f}, {:.2f}, {:.2f}) from ({:.0f}, {:.0f}, {:.0f}): {} shapes of {}", towardsSun.x, towardsSun.y, towardsSun.z,
+			eye_.x, eye_.y, eye_.z, found, shapes_.size());
+	}
+
 	void ShapeTracker::ReportGlow(const RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property) const
 	{
 		if (!settings_.verboseLog || !property.flags.any(Flag::kOwnEmit, Flag::kExternalEmittance) || !property.emissiveColor)
@@ -606,11 +662,11 @@ namespace magnus
 			property.flags.any(Flag::kExternalEmittance));
 	}
 
-	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, DecodedMesh& mesh)
+	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, float litShare, DecodedMesh& mesh)
 	{
 		const auto& material = *MaterialOf(property);
 		if (!IsTerrain(material) || mesh.terrainWeights.empty())
-			return materials_.For(property, material, laidOn);
+			return materials_.For(property, material, laidOn, litShare);
 		const auto layers = LayersToBlend(mesh.terrainWeights);
 		StoreWeights(layers, mesh.terrainWeights, mesh.vertices);
 		return materials_.ForTerrain(static_cast<const RE::BSLightingShaderMaterialLandscape&>(material), layers);
@@ -662,7 +718,10 @@ namespace magnus
 		FillMissingNormals(mesh.vertices, indices);
 
 		std::vector<Surface> surfaces;
-		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, mesh) });
+		// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
+		// that reaches out of the torch.
+		constexpr float kLitByOwnLamp = 0.1f;
+		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		if (!entry.skinned && !dynamic) {

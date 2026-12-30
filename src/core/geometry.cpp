@@ -1,5 +1,6 @@
 #include "core/geometry.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace magnus
@@ -86,6 +87,31 @@ namespace magnus
 	Affine TracedAxes()
 	{
 		return ToTraced(GameTransform{});
+	}
+
+	std::optional<float> MeetTriangle(Vec3 origin, Vec3 direction, Vec3 a, Vec3 b, Vec3 c)
+	{
+		const Vec3  ab = b - a, ac = c - a;
+		const Vec3  across = Cross(direction, ac);
+		const float facing = Dot(ab, across);
+		if (facing == 0.0f)
+			return std::nullopt;
+		const Vec3  away = origin - a;
+		const float u = Dot(away, across) / facing;
+		const Vec3  turned = Cross(away, ab);
+		const float v = Dot(direction, turned) / facing;
+		const float distance = Dot(ac, turned) / facing;
+		if (u < 0.0f || v < 0.0f || u + v > 1.0f || distance <= 0.0f)
+			return std::nullopt;
+		return distance;
+	}
+
+	bool MeetsBall(Vec3 origin, Vec3 direction, Vec3 center, float radius)
+	{
+		const Vec3  away = center - origin;
+		const float along = std::max(Dot(away, direction) / Dot(direction, direction), 0.0f);
+		const Vec3  missed = away - direction * along;
+		return Dot(missed, missed) <= radius * radius;
 	}
 
 	Vec3 RenderOrigin::Follow(Vec3 camera)

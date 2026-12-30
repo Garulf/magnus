@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace magnus
 {
@@ -50,6 +51,12 @@ namespace magnus
 	Affine ToAffine(const GameTransform& transform);
 	Affine ToTraced(const GameTransform& transform);
 	Affine TracedAxes();
+
+	// How many times the direction leads from the origin to the triangle, from either side. Nothing when it misses.
+	std::optional<float> MeetTriangle(Vec3 origin, Vec3 direction, Vec3 a, Vec3 b, Vec3 c);
+
+	// Whether a ball reaches into the half line.
+	bool MeetsBall(Vec3 origin, Vec3 direction, Vec3 center, float radius);
 
 	// Nearest point of a coarse grid, so that a camera near it keeps full float precision.
 	class RenderOrigin

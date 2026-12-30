@@ -23,6 +23,9 @@ namespace magnus
 		// 1 in daylight, 0 at night and indoors.
 		float Daylight() const { return daylight_; }
 
+		// In game axes. Nothing before the first sky.
+		std::optional<Vec3> TowardsSun() const { return towardsSun_; }
+
 	private:
 		void MoveSun(RE::Sky& sky);
 		void ColorSun(Vec3 gameSunlight, float share);
@@ -39,6 +42,7 @@ namespace magnus
 
 		Runtime&                 runtime_;
 		const Settings&          settings_;
+		std::optional<Vec3>      towardsSun_;
 		std::optional<SkyAngles> sun_;
 		std::optional<SkyAngles> moon_;
 		std::optional<bool>      moonUp_;

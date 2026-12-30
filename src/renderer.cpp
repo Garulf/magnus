@@ -151,6 +151,8 @@ namespace magnus
 		if (settings_.verboseLog && session.framesInPlace++ == kSettledFrames)
 			LogRoots(roots);
 		session.shapes.Update(roots, player->Get3D(true), game::ToVec3(source.world.translate));
+		if (const auto towardsSun = session.sky.TowardsSun())
+			session.shapes.LogSunBlockers(*towardsSun);
 		const auto* hands = settings_.hands ? HandsCamera() : nullptr;
 		if (hands)
 			session.shapes.AddHands(*player->Get3D(true), game::ToVec3(source.world.translate) - game::ToVec3(hands->world.translate));

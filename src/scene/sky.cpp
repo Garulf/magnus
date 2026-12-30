@@ -270,7 +270,8 @@ namespace magnus
 			sun.light = game::ToVec3(light->GetDirectionalLightRuntimeData().worldDir) * -1.0f;
 			ColorSun(game::ToVec3(light->GetLightRuntimeData().diffuse), SunlightShare(times));
 		}
-		const auto angles = SkyAnglesFrom(DirectionToSun(sun, times), settings_.sunRotationOffset);
+		towardsSun_ = DirectionToSun(sun, times);
+		const auto angles = SkyAnglesFrom(*towardsSun_, settings_.sunRotationOffset);
 		if (sun_ && !Moved(*sun_, angles))
 			return;
 		runtime_.SetOption("rtx.atmosphere.sunElevation", angles.elevationDegrees);

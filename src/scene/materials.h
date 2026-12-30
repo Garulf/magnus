@@ -40,7 +40,7 @@ namespace magnus
 	public:
 		MaterialLibrary(Runtime& runtime, const Settings& settings);
 
-		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn);
+		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare);
 		MaterialRef ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers);
 
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);

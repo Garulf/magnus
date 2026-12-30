@@ -77,3 +77,21 @@ TEST_CASE("the render origin stays put near the camera and jumps on a grid when 
 	CHECK(moved.x == 110'592);
 	CHECK(moved.y == start.y);
 }
+
+TEST_CASE("a ray meets a triangle from either side and only ahead")
+{
+	const Vec3 a{ 0, 0, 4 }, b{ 10, 0, 4 }, c{ 0, 10, 4 };
+	CHECK(MeetTriangle({ 1, 1, 0 }, { 0, 0, 2 }, a, b, c) == 2.0f);
+	CHECK(MeetTriangle({ 1, 1, 0 }, { 0, 0, 2 }, a, c, b) == 2.0f);
+	CHECK_FALSE(MeetTriangle({ 1, 1, 8 }, { 0, 0, 2 }, a, b, c));
+	CHECK_FALSE(MeetTriangle({ 8, 8, 0 }, { 0, 0, 2 }, a, b, c));
+	CHECK_FALSE(MeetTriangle({ 1, 1, 0 }, { 1, 0, 0 }, a, b, c));
+}
+
+TEST_CASE("a ray passes a ball by or runs into it")
+{
+	CHECK(MeetsBall({ 0, 0, 0 }, { 0, 0, 1 }, { 1, 0, 50 }, 2.0f));
+	CHECK_FALSE(MeetsBall({ 0, 0, 0 }, { 0, 0, 1 }, { 3, 0, 50 }, 2.0f));
+	CHECK_FALSE(MeetsBall({ 0, 0, 0 }, { 0, 0, 1 }, { 0, 0, -50 }, 2.0f));
+	CHECK(MeetsBall({ 0, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, 2.0f));
+}

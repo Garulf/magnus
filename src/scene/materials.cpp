@@ -185,9 +185,10 @@ namespace magnus
 		return created;
 	}
 
-	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn)
+	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare)
 	{
 		MaterialDescription description;
+		description.litShare = litShare;
 		description.roughness = settings_.roughness;
 		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
 		if (!property.flags.any(Flag::kModelSpaceNormals))

@@ -45,6 +45,8 @@ namespace magnus
 		// Draws the particles of the last update, relative to the origin.
 		void DrawParticles(const ViewAxes& view, Vec3 origin);
 		void Clear();
+		// Names from time to time in a verbose log what lies between the eye and the sun.
+		void LogSunBlockers(Vec3 towardsSun);
 
 		std::size_t Count() const { return shapes_.size(); }
 
@@ -130,7 +132,7 @@ namespace magnus
 		void LogProgress(std::chrono::duration<float, std::milli> walk);
 
 		// Ground keeps the weights of its textures in the mesh's vertex colours.
-		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, DecodedMesh& mesh);
+		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, float litShare, DecodedMesh& mesh);
 		MeshRef     ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
 
 		Runtime&                                              runtime_;
@@ -139,6 +141,7 @@ namespace magnus
 		ParticleDrawer                                        particles_;
 		CopiesTracker                                         copies_;
 		IndexReadback                                         sharedIndices_;
+		std::uint64_t                                         nextSunReport_{ 0 };
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
 		std::vector<Entry*>                                   skinnedNow_;
