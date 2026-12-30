@@ -75,6 +75,9 @@ namespace magnus
 
 	float HalfToFloat(std::uint16_t half);
 
+	// Lays the picture of a surface as its material says now. `untiled` has the texture positions of the surface itself.
+	void LayPicture(std::span<const SceneVertex> untiled, const Tiling& tiling, std::span<SceneVertex> out);
+
 	// Empty when the descriptor names no positions or an attribute lies outside the stride.
 	DecodedMesh DecodeVertices(const std::byte* data, std::size_t vertexCount, std::uint64_t descriptor,
 		const DecodeOptions& options = {});

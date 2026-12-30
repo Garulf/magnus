@@ -253,9 +253,6 @@ namespace magnus
 			}
 			if (const auto laidOn = LaidOnOf(shape))
 				mix(game::TextureOf(laidOn->material->diffuseTexture.get()));
-			// The offset moves all the time on some shapes, which would be rebuilt each frame.
-			const auto repeats = TilingOf(material).repeats;
-			hash = HashBytes(repeats.data(), sizeof(repeats), hash);
 			if (IsSkin(material))
 				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
@@ -514,6 +511,9 @@ namespace magnus
 			identity = MixHash(identity, CoverHash(shape, detailed_));
 		if (materials_.IsSnowyTree(property))
 			identity = MixHash(identity, HashText("snowy"));
+		const auto tiling = TilingOf(*MaterialOf(property));
+		if (!skinned && Scrolls(shape, tiling))
+			identity = MixHash(identity, HashText("scrolls"));
 		auto* entry = Refresh(shape, identity, skinned, [&](Entry& stale) { Build(stale, property); });
 		if (!entry)
 			return;
@@ -525,6 +525,7 @@ namespace magnus
 			skinnedNow_.push_back(entry);
 		else {
 			LetSunPass(*entry, property);
+			Scroll(*entry, tiling);
 			Place(*entry);
 			Flutter(*entry, property);
 		}
@@ -708,9 +709,10 @@ namespace magnus
 		entry.leafy = vertexColors && !entry.skinned && property.flags.any(Flag::kTreeAnim);
 		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || IsCovered(property) || laidOn || UsesVertexAlpha(property),
 			.hairTint = HairTintOf(*MaterialOf(property)), .tiling = TilingOf(*MaterialOf(property)) };
+		entry.tiling = options.tiling;
 		if (options.tiling != Tiling{}) {
-			log::debug("tiling of '{}': {:.2f} x {:.2f}, shifted by ({:.2f}, {:.2f})", shape.name.c_str() ? shape.name.c_str() : "",
-				options.tiling.repeats[0], options.tiling.repeats[1], options.tiling.offset[0], options.tiling.offset[1]);
+			log::debug("tiling of '{}': {:.2f} x {:.2f}, shifted by ({:.2f}, {:.2f}){}", shape.name.c_str() ? shape.name.c_str() : "",
+				options.tiling.repeats[0], options.tiling.repeats[1], options.tiling.offset[0], options.tiling.offset[1], entry.scrolls ? ", moving" : "");
 		}
 
 		DecodedMesh   mesh;
@@ -741,6 +743,14 @@ namespace magnus
 		surfaces.push_back({ std::move(indices), std::move(material) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
+		if (entry.scrolls && !dynamic) {
+			auto untiled = DecodeVertices(source.vertices, source.vertexCount, source.descriptor, { .vertexColors = false }).vertices;
+			const auto hash = MixHash(ContentHash(mesh, surfaces), nextUniqueMesh_++);
+			entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
+			if (entry.mesh)
+				entry.scrolling = std::make_unique<LiveMesh>(std::move(untiled), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_);
+			return;
+		}
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 			return;
@@ -833,7 +843,7 @@ namespace magnus
 		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
 		if (entry.mesh) {
 			auto rest = mesh.vertices;
-			entry.effect = std::make_unique<LiveEffect>(std::move(rest), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_);
+			entry.effect = std::make_unique<LiveMesh>(std::move(rest), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_);
 		}
 	}
 
@@ -847,6 +857,26 @@ namespace magnus
 			runtime_.RefreshMesh(live.meshHash, live.mesh, live.surfaces);
 	}
 
+	bool ShapeTracker::Scrolls(const RE::BSTriShape& shape, const Tiling& now)
+	{
+		const auto found = shapes_.find(&shape);
+		if (found == shapes_.end())
+			return false;
+		auto& entry = found->second;
+		entry.scrolls |= entry.mesh && entry.tiling != now;
+		return entry.scrolls;
+	}
+
+	void ShapeTracker::Scroll(Entry& entry, const Tiling& now)
+	{
+		if (!entry.scrolling || entry.tiling == now || (frame_ + entry.scrolling->turn) % FramesBetweenMoves(*entry.shape, eye_) != 0)
+			return;
+		auto& live = *entry.scrolling;
+		LayPicture(live.rest, now, live.mesh.vertices);
+		runtime_.RefreshMesh(live.meshHash, live.mesh, live.surfaces);
+		entry.tiling = now;
+	}
+
 	void ShapeTracker::Release(Entry& entry)
 	{
 		if (entry.retained)
@@ -856,6 +886,7 @@ namespace magnus
 		entry.leafy = entry.fluttering = false;
 		entry.face.reset();
 		entry.effect.reset();
+		entry.scrolling.reset();
 		entry.mesh.reset();
 		entry.buffers = {};
 	}

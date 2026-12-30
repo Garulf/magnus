@@ -189,6 +189,14 @@ namespace magnus
 		return mesh;
 	}
 
+	void LayPicture(std::span<const SceneVertex> untiled, const Tiling& tiling, std::span<SceneVertex> out)
+	{
+		for (std::size_t i = 0; i < untiled.size(); ++i) {
+			for (int axis = 0; axis < 2; ++axis)
+				out[i].texcoord[axis] = untiled[i].texcoord[axis] * tiling.repeats[axis] + tiling.offset[axis];
+		}
+	}
+
 	void AppendTriangles(std::span<const std::uint16_t> source, std::size_t vertexCount, std::vector<std::uint32_t>& out)
 	{
 		out.reserve(out.size() + source.size());

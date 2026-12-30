@@ -63,14 +63,14 @@ namespace magnus
 			std::uint64_t        positionsHash{ 0 };
 		};
 
-		// An effect whose colours, opacity and texture position the game animates.
-		struct LiveEffect
+		// A mesh whose colours, opacity or texture position the game animates.
+		struct LiveMesh
 		{
 			std::vector<SceneVertex> rest;
 			DecodedMesh              mesh;
 			std::vector<Surface>     surfaces;
 			std::uint64_t            meshHash{ 0 };
-			// Spreads the effects that rest over the frames.
+			// Spreads the meshes that rest over the frames.
 			std::uint64_t            turn{ 0 };
 		};
 
@@ -88,7 +88,11 @@ namespace magnus
 			InstanceLook                  look;
 			bool                          skinned{ false };
 			std::unique_ptr<LiveFace>     face;
-			std::unique_ptr<LiveEffect>   effect;
+			std::unique_ptr<LiveMesh>     effect;
+			// Set once the game moved the picture over the shape, as on a waterfall.
+			bool                          scrolls{ false };
+			std::unique_ptr<LiveMesh>     scrolling;
+			Tiling                        tiling;
 			Runtime::RetainedHandle       retained{ 0 };
 			Affine                        transform{};
 			bool                          visible{ false };
@@ -120,6 +124,9 @@ namespace magnus
 		void   BuildWater(Entry& entry, const RE::BSWaterShaderProperty& property);
 		void   BuildEffect(Entry& entry, const EffectSource& effect);
 		void   Animate(Entry& entry, const EffectSource& effect);
+		// Whether the game moves the picture over a shape that was built with it in another place.
+		bool   Scrolls(const RE::BSTriShape& shape, const Tiling& now);
+		void   Scroll(Entry& entry, const Tiling& now);
 		void Release(Entry& entry);
 		void AdvanceWind();
 		void LetSunPass(Entry& entry, const RE::BSLightingShaderProperty& property);

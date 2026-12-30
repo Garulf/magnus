@@ -75,6 +75,18 @@ TEST_CASE("a material repeats and shifts its picture")
 	CHECK(mesh.vertices[0].texcoord[1] == 2.0f);
 }
 
+TEST_CASE("a picture moves over a surface the way it was laid at first")
+{
+	const auto   packed = TypicalVertex();
+	const Tiling tiling{ .offset = { 0.25f, 0.5f }, .repeats = { 6.0f, 2.0f } };
+	const auto   untiled = DecodeVertices(packed.bytes.data(), 1, packed.descriptor);
+	const auto   laid = DecodeVertices(packed.bytes.data(), 1, packed.descriptor, { .tiling = tiling });
+	auto         moved = untiled;
+	LayPicture(untiled.vertices, tiling, moved.vertices);
+	CHECK(moved.vertices[0].texcoord[0] == laid.vertices[0].texcoord[0]);
+	CHECK(moved.vertices[0].texcoord[1] == laid.vertices[0].texcoord[1]);
+}
+
 TEST_CASE("vertex colours can be turned off")
 {
 	const auto packed = TypicalVertex();
