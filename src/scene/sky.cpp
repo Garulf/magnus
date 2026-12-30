@@ -271,7 +271,7 @@ namespace magnus
 			return;
 		}
 		// Measured in the game's picture at noon, in the morning and at night.
-		constexpr float   kSunbeamsNear = 2.0f;
+		constexpr float   kSunbeamsNear = 1.7f;
 		const auto        glow = SplitGlow({ FarHaze(sky, sunbeams), game::ToVec3(sky.skyColor[Color::kFogNear]) + sunbeams * kSunbeamsNear });
 		const std::string prefix = "rtx.skyProvider.glowFog";
 		ShowOption(prefix + "Color", ColorText(glow.colors[0]));
