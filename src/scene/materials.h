@@ -37,7 +37,7 @@ namespace magnus
 		// The red of the vertex colours picks the line of the palette.
 		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
 
-		MaterialRef ForCopies(const RE::NiSourceTexture* picture);
+		MaterialRef ForCopies(const RE::NiSourceTexture* picture, float litShare);
 
 		ParticlePicture ForParticles(const EffectSource& effect);
 
@@ -85,8 +85,8 @@ namespace magnus
 
 	bool IsTerrain(const RE::BSShaderMaterial& material);
 
-	// Changes with the light of windows, which follows the weather and the hour.
-	std::uint64_t WindowGlowHash(const RE::BSLightingShaderProperty& property);
+	// Changes with the light of windows, which follows the weather and the hour, and of torches, which the game fades in.
+	std::uint64_t GlowHash(const RE::BSLightingShaderProperty& property);
 
 	// Faces and bodies, whose textures are pale until the game colours them.
 	bool IsSkin(const RE::BSShaderMaterial& material);

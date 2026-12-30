@@ -23,6 +23,9 @@ namespace magnus
 		constexpr std::int32_t kRepeatV = 1 << 0;
 		constexpr std::int32_t kRepeatU = 1 << 1;
 
+		// The game lets only surfaces with a specular colour shine. All others would show a veil of sky here.
+		constexpr float kDull = 0.004f;
+
 		constexpr std::uint32_t kRed = 0;
 		constexpr std::uint32_t kAlpha = 3;
 
@@ -52,10 +55,15 @@ namespace magnus
 		return feature == Feature::kMultiTexLand || feature == Feature::kMultiTexLandLODBlend;
 	}
 
-	std::uint64_t WindowGlowHash(const RE::BSLightingShaderProperty& property)
+	std::uint64_t GlowHash(const RE::BSLightingShaderProperty& property)
 	{
-		constexpr float kSteps = 8.0f;
-		return property.flags.any(Flag::kExternalEmittance) ? static_cast<std::uint64_t>(std::clamp(EmissiveStrength(property) * kSteps, 0.0f, 1e6f)) : 0;
+		constexpr float kWindowSteps = 8.0f;
+		constexpr float kDimmest = 1.0f / 16.0f;
+		const float     strength = std::min(EmissiveStrength(property), 1e6f);
+		if (property.flags.any(Flag::kExternalEmittance))
+			return static_cast<std::uint64_t>(strength * kWindowSteps);
+		// A flickering ember counts only when it gets twice as bright, or each flicker would build it again.
+		return strength > kDimmest ? static_cast<std::uint64_t>(std::log2(strength / kDimmest)) + 1 : 0;
 	}
 
 	bool IsSkin(const RE::BSShaderMaterial& material)
@@ -110,6 +118,8 @@ namespace magnus
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
+		if (!property.flags.any(Flag::kSpecular))
+			description.reflectivity = kDull;
 		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
@@ -141,6 +151,7 @@ namespace magnus
 
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
+		description.reflectivity = kDull;
 		description.albedo = ground.albedo;
 		description.normal = ground.normal;
 		for (const auto layer : layers | std::views::drop(1)) {
@@ -262,6 +273,7 @@ namespace magnus
 
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
+		description.reflectivity = kDull;
 		description.albedo = effect.Palette() ? ImportThroughPalette(effect, row, 1) : Import(effect.Picture(), TextureUse::kColor);
 		description.litShare = effect.LitShare();
 		if (description.litShare < 1.0f) {
@@ -273,10 +285,12 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture)
+	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture, float litShare)
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
+		description.reflectivity = kDull;
+		description.litShare = litShare;
 		description.albedo = Import(picture, TextureUse::kColor);
 		description.clampU = description.clampV = true;
 		return Share(std::move(description));

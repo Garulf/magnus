@@ -35,6 +35,7 @@ namespace magnus
 		// The runtime's documented size of the struct's first revision.
 		constexpr std::uint32_t kWavesBodySize = offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, inScatterColor) -
 		                                         offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, bodySize);
+		constexpr std::uint32_t kReflectivityBodySize = 24;
 		static_assert(kWavesBodySize == 40);
 
 		constexpr float kVerticalFovMin = 1.0f;
@@ -225,6 +226,7 @@ namespace magnus
 			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(reflectivity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
@@ -381,6 +383,14 @@ namespace magnus
 		lit.albedoTint = { litTint, litTint, litTint };
 		if (description.litShare < 1.0f)
 			opaque.pNext = &lit;
+
+		remixapi_MaterialInfoDielectricSpecularEXT mirror{};
+		mirror.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_DIELECTRIC_SPECULAR_EXT;
+		mirror.pNext = opaque.pNext;
+		mirror.bodySize = kReflectivityBodySize;
+		mirror.revision = 1;
+		mirror.dielectricSpecular = { description.reflectivity, description.reflectivity, description.reflectivity };
+		opaque.pNext = &mirror;
 
 		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};
 		waves.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_ANIMATED_NORMAL_EXT;

@@ -118,12 +118,14 @@ namespace magnus
 		windTimer_ = RE::BSShaderManager::State::GetSingleton().timerValues[kGameTimer];
 	}
 
-	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property)
+	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property, CopiedThing thing)
 	{
+		// Blades face the sky here to look even, which gives them more sun than upright ones get.
+		constexpr float kLitShareOfGrass = 0.6f;
 		const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
 		if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
 			return {};
-		const auto material = materials_.ForCopies(property.GetBaseTexture());
+		const auto material = materials_.ForCopies(property.GetBaseTexture(), thing == CopiedThing::kGrass ? kLitShareOfGrass : 1.0f);
 		const auto& counts = shape.GetTrishapeRuntimeData();
 		const auto  source = MixHash(HashText("copies"), reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
 		const auto  sized = MixHash(source, (std::uint64_t{ counts.vertexCount } << 32) | counts.triangleCount);
@@ -172,7 +174,7 @@ namespace magnus
 		}
 		if (copies.empty())
 			return;
-		const auto tuft = TuftOf(shape, property);
+		const auto tuft = TuftOf(shape, property, thing);
 		placed.mesh = tuft.mesh;
 		if (!placed.mesh)
 			return;

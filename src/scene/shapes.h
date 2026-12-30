@@ -90,7 +90,7 @@ namespace magnus
 			// Whether its vertices carry the weights of leaves in the wind.
 			bool                          leafy{ false };
 			bool                          fluttering{ false };
-			float                         leafTime{ 0.0f };
+			float                         leafStart{ 0.0f };
 			// Set for what the player holds in first person.
 			std::optional<Vec3>           handsShift;
 		};
@@ -116,6 +116,7 @@ namespace magnus
 		void   BuildEffect(Entry& entry, const EffectSource& effect);
 		void   Animate(Entry& entry, const EffectSource& effect);
 		void Release(Entry& entry);
+		void AdvanceWind();
 		void Place(Entry& entry);
 		void Flutter(Entry& entry, const RE::BSLightingShaderProperty& property);
 		void DrawSkinned(const Entry& entry, Vec3 origin);
@@ -147,6 +148,8 @@ namespace magnus
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};
 		float                                                 windMagnitude_{ 0.0f };
+		std::chrono::duration<float>                          windTime_{};
+		Clock::time_point                                     lastUpdate_{ Clock::now() };
 		DetailedLand                                          detailed_;
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };

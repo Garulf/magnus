@@ -26,3 +26,4 @@ rtx.autoExposure.halo.compensationNightStops = 0
 rtx.hostCalibration.emissiveBlendMinDisplayLevel = 1
 rtx.hostCalibration.emissiveBlendDisplayLevel = 1
 rtx.autoExposure.halo.excludeGlowBeforeSurfaces = True
+rtx.hostImport.enableMaterialDielectricSpecular = True

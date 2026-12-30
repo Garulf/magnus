@@ -6,7 +6,7 @@
 
 #include <RE/B/BSLeafAnimNode.h>
 #include <RE/B/BSLightingShaderMaterialHairTint.h>
-#include <RE/M/Misc.h>
+#include <RE/U/UI.h>
 
 #include <algorithm>
 #include <cmath>
@@ -222,7 +222,7 @@ namespace magnus
 				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
 				hash = HashBytes(&*tint, sizeof(*tint), hash);
-			hash = MixHash(hash, WindowGlowHash(property));
+			hash = MixHash(hash, GlowHash(property));
 			if (const auto* alpha = geometry.alphaProperty.get())
 				hash = MixHash(hash, alpha->alphaFlags | static_cast<std::uint64_t>(alpha->alphaThreshold) << 16);
 			if (shape.GetType() == ShapeType::kSubIndexTriShape) {
@@ -363,6 +363,7 @@ namespace magnus
 		}
 		if (auto* scene = game::WorldScene())
 			windMagnitude_ = scene->GetWindMagnitude();
+		AdvanceWind();
 		copies_.BeginFrame();
 		skinnedNow_.clear();
 		handsNow_.clear();
@@ -778,6 +779,17 @@ namespace magnus
 		}
 	}
 
+	void ShapeTracker::AdvanceWind()
+	{
+		constexpr std::chrono::duration<float> kLongestFrame{ 0.1f };
+		const auto                             now = Clock::now();
+		const std::chrono::duration<float>     passed = now - lastUpdate_;
+		lastUpdate_ = now;
+		auto* ui = RE::UI::GetSingleton();
+		if (!ui || !ui->GameIsPaused())
+			windTime_ += std::min(passed, kLongestFrame);
+	}
+
 	void ShapeTracker::Flutter(Entry& entry, const RE::BSLightingShaderProperty& property)
 	{
 		// Each fluttering tree has a shape of its own to trace, so only near ones do.
@@ -787,8 +799,9 @@ namespace magnus
 			return;
 		const auto& leaves = tree->GetLeafAnimRuntimeData();
 		const Vec3  away = game::ToVec3(entry.shape->world.translate) - eye_;
-		entry.leafTime = entry.fluttering ? entry.leafTime + RE::GetSecondsSinceLastFrame() : leaves.runningTime;
-		auto        flutter = FlutterOf({ leaves.leafAmplitudeRefr, leaves.leafFrequency, entry.leafTime, windMagnitude_ });
+		if (!entry.fluttering)
+			entry.leafStart = leaves.runningTime - windTime_.count();
+		auto        flutter = FlutterOf({ leaves.leafAmplitudeRefr, leaves.leafFrequency, entry.leafStart + windTime_.count(), windMagnitude_ });
 		flutter.width *= settings_.treeWind * FadeToStill(std::sqrt(Dot(away, away)), kFluttersWithin);
 		// Leaves that just came to a rest are told so once.
 		if (flutter.width > 0.0f || entry.fluttering)
