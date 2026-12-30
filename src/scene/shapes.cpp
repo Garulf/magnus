@@ -4,6 +4,7 @@
 #include "log.h"
 #include "scene/game.h"
 
+#include <RE/B/BSLeafAnimNode.h>
 #include <RE/B/BSLightingShaderMaterialHairTint.h>
 
 #include <algorithm>
@@ -359,6 +360,8 @@ namespace magnus
 			detailed_ = now;
 			log::debug("detailed land around ({:.0f}, {:.0f}), {:.0f} to each side", now.centerX, now.centerY, now.halfSize);
 		}
+		if (auto* scene = game::WorldScene())
+			windMagnitude_ = scene->GetWindMagnitude();
 		copies_.BeginFrame();
 		skinnedNow_.clear();
 		handsNow_.clear();
@@ -462,8 +465,10 @@ namespace magnus
 			Report(shape, "none, it is shown blended");
 		if (entry->skinned)
 			skinnedNow_.push_back(entry);
-		else
+		else {
 			Place(*entry);
+			Flutter(*entry, property);
+		}
 	}
 
 	void ShapeTracker::TrackWater(RE::BSTriShape& shape, const RE::BSWaterShaderProperty& property)
@@ -612,7 +617,8 @@ namespace magnus
 		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape, sharedIndices_);
 
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
-		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = UsesVertexAlpha(property),
+		entry.leafy = vertexColors && !entry.skinned && property.flags.any(Flag::kTreeAnim);
+		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || UsesVertexAlpha(property),
 			.hairTint = HairTintOf(*MaterialOf(property)) };
 
 		DecodedMesh   mesh;
@@ -737,6 +743,7 @@ namespace magnus
 			runtime_.DestroyRetained(entry.retained);
 		entry.retained = 0;
 		entry.visible = false;
+		entry.leafy = entry.fluttering = false;
 		entry.face.reset();
 		entry.effect.reset();
 		entry.mesh.reset();
@@ -768,6 +775,26 @@ namespace magnus
 			runtime_.ShowRetained(entry.retained, true);
 			entry.visible = true;
 		}
+	}
+
+	void ShapeTracker::Flutter(Entry& entry, const RE::BSLightingShaderProperty& property)
+	{
+		// Each fluttering tree has a shape of its own to trace, so only near ones do.
+		constexpr float kFluttersWithin = 2500.0f;
+		auto*           tree = entry.leafy && entry.visible && property.fadeNode ? property.fadeNode->AsLeafAnimNode() : nullptr;
+		if (!tree)
+			return;
+		const auto& leaves = tree->GetLeafAnimRuntimeData();
+		const Vec3  away = game::ToVec3(entry.shape->world.translate) - eye_;
+		auto        flutter = FlutterOf({ leaves.leafAmplitudeRefr, leaves.leafFrequency, leaves.runningTime, windMagnitude_ });
+		flutter.width *= settings_.treeWind * FadeToStill(std::sqrt(Dot(away, away)), kFluttersWithin);
+		// Leaves that just came to a rest are told so once.
+		if (flutter.width > 0.0f || entry.fluttering)
+			runtime_.FlutterRetained(entry.retained, flutter, *entry.mesh, entry.transform, entry.look);
+		if (flutter.width > 0.0f && !entry.fluttering)
+			log::debug("leaves of '{}' flutter by {:.2f}, frequency {:.2f}, timer {:.2f}, wind {:.2f}", entry.shape->name.c_str(), flutter.width,
+				leaves.leafFrequency, leaves.runningTime, windMagnitude_);
+		entry.fluttering = flutter.width > 0.0f;
 	}
 
 	void ShapeTracker::RefreshFace(Entry& entry)

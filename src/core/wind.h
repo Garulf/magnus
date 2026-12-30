@@ -31,6 +31,26 @@ namespace magnus
 	// The phase of the grass's waves, from the game's shader timer.
 	float GrassWindTime(float shaderTimer, float wavePeriod);
 
+	// How the leaves of a tree flutter: along their normals, by the alpha of their colour.
+	struct LeafFlutter
+	{
+		// In radians, within one turn.
+		float phase{ 0.0f };
+		// The farthest a leaf gets, in game units.
+		float width{ 0.0f };
+	};
+
+	// What the game keeps for a tree. The timer stands still while the game does not show the tree.
+	struct TreeWind
+	{
+		float amplitude{ 0.0f };
+		float frequency{ 0.0f };
+		float timer{ 0.0f };
+		float magnitude{ 0.0f };
+	};
+
+	LeafFlutter FlutterOf(const TreeWind& tree);
+
 	// 1 near the eye, 0 from the reach on.
 	float FadeToStill(float distance, float reach);
 }

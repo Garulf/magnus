@@ -40,6 +40,7 @@ TEST_CASE("numbers are held to their range")
 	CHECK(ParseSettings("[Materials]\nWindowGlow=0.5").windowGlow == 0.5f);
 	CHECK(ParseSettings("[Materials]\nMetal=9").metal == 4.0f);
 	CHECK(ParseSettings("[Scene]\nGrassWind=0").grassWind == 0.0f);
+	CHECK(ParseSettings("[Scene]\nTreeWind=0.5").treeWind == 0.5f);
 	CHECK(ParseSettings("[Picture]\nNightExposure=2").nightExposure == 2.0f);
 	CHECK(ParseSettings("[Picture]\nDayExposure=20").dayExposure == 8.0f);
 }

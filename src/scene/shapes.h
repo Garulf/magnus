@@ -87,6 +87,9 @@ namespace magnus
 			Runtime::RetainedHandle       retained{ 0 };
 			Affine                        transform{};
 			bool                          visible{ false };
+			// Whether its vertices carry the weights of leaves in the wind.
+			bool                          leafy{ false };
+			bool                          fluttering{ false };
 			// Set for what the player holds in first person.
 			std::optional<Vec3>           handsShift;
 		};
@@ -113,6 +116,7 @@ namespace magnus
 		void   Animate(Entry& entry, const EffectSource& effect);
 		void Release(Entry& entry);
 		void Place(Entry& entry);
+		void Flutter(Entry& entry, const RE::BSLightingShaderProperty& property);
 		void DrawSkinned(const Entry& entry, Vec3 origin);
 		void RefreshFace(Entry& entry);
 		void VisitChildren(RE::NiAVObject& object, const RE::NiAVObject* excluded);
@@ -141,6 +145,7 @@ namespace magnus
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};
+		float                                                 windMagnitude_{ 0.0f };
 		DetailedLand                                          detailed_;
 		std::uint64_t                                         frame_{ 0 };
 		std::uint64_t                                         nextUniqueMesh_{ 1 };

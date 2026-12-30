@@ -56,3 +56,13 @@ TEST_CASE("far grass stands still")
 	CHECK(FadeToStill(2000.0f, 1000.0f) == 0.0f);
 	CHECK(FadeToStill(10.0f, 0.0f) == 0.0f);
 }
+
+TEST_CASE("leaves flutter by the tree's own amplitude and pace")
+{
+	const auto flutter = FlutterOf({ .amplitude = 2.0f, .frequency = 0.5f, .timer = 1.0f, .magnitude = 1.0f });
+	CHECK(flutter.width == doctest::Approx(2.2f));
+	CHECK(flutter.phase == doctest::Approx(0.3f * 6.2831853f));
+	CHECK(FlutterOf({ .amplitude = 2.0f, .frequency = 1.0f, .timer = 1000.0f, .magnitude = 1.0f }).phase < 6.2832f);
+	CHECK(FlutterOf({ .amplitude = -1.0f }).width == 0.0f);
+	CHECK(FlutterOf({ .amplitude = std::numeric_limits<float>::quiet_NaN() }).width == 0.0f);
+}

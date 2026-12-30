@@ -106,6 +106,30 @@ namespace magnus
 			return many;
 		}
 
+		remixapi_InstanceInfoWindEXT WindOf(std::uint32_t model, std::uint32_t revision)
+		{
+			remixapi_InstanceInfoWindEXT wind{};
+			wind.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_WIND_EXT;
+			wind.bodySize = static_cast<std::uint32_t>(sizeof(wind) - offsetof(remixapi_InstanceInfoWindEXT, bodySize));
+			wind.revision = revision;
+			wind.model = model;
+			wind.amplitude = 1.0f;
+			return wind;
+		}
+
+		// Fallout 4's trees also bend. Without a height they only flutter, as Skyrim's do.
+		remixapi_InstanceInfoWindEXT DescribeWind(const LeafFlutter& flutter)
+		{
+			constexpr std::uint32_t kRevision = 1;
+			auto                    wind = WindOf(REMIXAPI_WIND_MODEL_FO4_TREE, kRevision);
+			wind.amplitude = flutter.width > 0.0f ? 1.0f : 0.0f;
+			wind.leafPhase = flutter.phase;
+			wind.ampMin = wind.ampHalf = flutter.width / 2.0f;
+			wind.leafScale = 1.0f;
+			wind.direction[0] = 1.0f;
+			return wind;
+		}
+
 		// The runtime knows Fallout 4's wave, which is Skyrim's plus 1 at a pace that its weather sets.
 		remixapi_InstanceInfoWindEXT DescribeWind(const GrassLean& lean)
 		{
@@ -114,13 +138,8 @@ namespace magnus
 			constexpr Vec3          kNorth{ 0, 1, 0 };
 			constexpr std::uint32_t kRevision = 2;
 
-			const Vec3                   direction = ToTraced(kNorth);
-			remixapi_InstanceInfoWindEXT wind{};
-			wind.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_WIND_EXT;
-			wind.bodySize = static_cast<std::uint32_t>(sizeof(wind) - offsetof(remixapi_InstanceInfoWindEXT, bodySize));
-			wind.revision = kRevision;
-			wind.model = REMIXAPI_WIND_MODEL_FO4_GRASS;
-			wind.amplitude = 1.0f;
+			const Vec3 direction = ToTraced(kNorth);
+			auto       wind = WindOf(REMIXAPI_WIND_MODEL_FO4_GRASS, kRevision);
 			wind.ampMin = -lean.strength;
 			wind.ampHalf = lean.strength;
 			wind.direction[0] = direction.x;
@@ -483,6 +502,15 @@ namespace magnus
 		auto blend = DescribeBlend(look);
 		many.pNext = &wind;
 		blend.pNext = &many;
+		const auto info = DescribeInstance(mesh, transform, look, &blend);
+		exports_.describeRetained(handle, &info);
+	}
+
+	void Runtime::FlutterRetained(RetainedHandle handle, const LeafFlutter& flutter, const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	{
+		auto wind = DescribeWind(flutter);
+		auto blend = DescribeBlend(look);
+		blend.pNext = &wind;
 		const auto info = DescribeInstance(mesh, transform, look, &blend);
 		exports_.describeRetained(handle, &info);
 	}
