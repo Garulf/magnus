@@ -98,7 +98,7 @@ namespace magnus
 		float      roughness{ 0.8f };
 		// The share of light that what is not metal mirrors head on, 0.04 for most real things.
 		Vec3 reflectivity{ 0.04f, 0.04f, 0.04f };
-		// The alpha of the normal texture dims the reflectivity, and only the scene's lights get more than usual of it.
+		// The alpha of the normal texture dims the reflectivity. Without metal, only the scene's lights get more than usual of it.
 		bool glossInNormalAlpha{ false };
 		// How much of its surroundings the surface can mirror. Coverings have a reflectivity of their own, which only this lowers.
 		float      openness{ 1.0f };

@@ -49,6 +49,8 @@ namespace magnus
 			std::uint32_t channel;
 			float         black;
 			float         white;
+			float         exponent;
+			float         padding[3]{};
 		};
 		static_assert(sizeof(ValuesInput) % 16 == 0);
 
@@ -216,13 +218,14 @@ cbuffer Ramp : register(b0)
 	uint  channel;
 	float black;
 	float white;
+	float exponent;
 };
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
 	const float4 texel = picture.Load(int3(id.xy, level));
-	target[id.xy] = lerp(black, white, channel == 3 ? texel.a : texel.r);
+	target[id.xy] = lerp(black, white, pow(saturate(channel == 3 ? texel.a : texel.r), exponent));
 }
 )";
 
@@ -333,7 +336,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		const Job  job{ values_, { &picture, nullptr, nullptr }, SizeAt(source->Width, first), SizeAt(source->Height, first), source->MipLevels - first,
 			DXGI_FORMAT_R8_UNORM };
 		return Run(*device.Get(), job, [&](UINT level) {
-			return ValuesInput{ first + level, ramp.channel, ramp.black, ramp.white };
+			return ValuesInput{ first + level, ramp.channel, ramp.black, ramp.white, ramp.exponent };
 		});
 	}
 

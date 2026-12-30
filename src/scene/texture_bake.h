@@ -41,6 +41,8 @@ namespace magnus
 			std::uint32_t channel{ 0 };
 			float         black{ 0.0f };
 			float         white{ 1.0f };
+			// Raises the greys between them when below 1.
+			float exponent{ 1.0f };
 		};
 
 		// These give null when the graphics card refuses, and leave the game's own graphics state as it was.

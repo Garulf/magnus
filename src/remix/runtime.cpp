@@ -449,7 +449,10 @@ namespace magnus
 		mirror.revision = 3;
 		mirror.dielectricSpecular = { description.reflectivity.x, description.reflectivity.y, description.reflectivity.z };
 		if (description.glossInNormalAlpha)
-			mirror.flags = REMIXAPI_DIELECTRIC_SPECULAR_FLAG_DIRECT_ONLY | REMIXAPI_DIELECTRIC_SPECULAR_FLAG_LEVEL_IN_NORMAL_ALPHA;
+			mirror.flags |= REMIXAPI_DIELECTRIC_SPECULAR_FLAG_LEVEL_IN_NORMAL_ALPHA;
+		// It would also keep metal from mirroring its surroundings.
+		if (description.glossInNormalAlpha && !description.metalMap)
+			mirror.flags |= REMIXAPI_DIELECTRIC_SPECULAR_FLAG_DIRECT_ONLY;
 		opaque.pNext = &mirror;
 
 		remixapi_MaterialInfoSpecularOcclusionEXT crevices{};

@@ -1,5 +1,6 @@
 #include "scene/materials.h"
 
+#include "core/color.h"
 #include "core/gloss.h"
 #include "core/hash.h"
 #include "log.h"
@@ -308,13 +309,14 @@ namespace magnus
 
 		// The game mirrors a painted room in the surface's own colour, which is how metal reflects.
 		const auto& mirror = static_cast<const RE::BSLightingShaderMaterialEnvmap&>(material);
-		const float strength = mirror.envMapScale * settings_.metal;
-		if (!std::isfinite(strength) || strength <= 0.0f)
+		if (!std::isfinite(mirror.envMapScale) || mirror.envMapScale <= 0.0f || settings_.metal <= 0.0f)
 			return nullptr;
+		constexpr float kToDisplay = 1.0f / kDisplayGamma;
+		const float     strength = ToDisplay(mirror.envMapScale) * settings_.metal;
 		const auto* mask = mirror.envMaskTexture.get();
 		if (game::ViewOf(mask))
-			return ImportValues(mask, { kRed, 0.0f, strength });
-		return property.flags.any(Flag::kModelSpaceNormals) ? nullptr : ImportValues(material.normalTexture.get(), { kAlpha, 0.0f, strength });
+			return ImportValues(mask, { kRed, 0.0f, strength, kToDisplay });
+		return property.flags.any(Flag::kModelSpaceNormals) ? nullptr : ImportValues(material.normalTexture.get(), { kAlpha, 0.0f, strength, kToDisplay });
 	}
 
 	TextureRef MaterialLibrary::ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp)
@@ -323,7 +325,7 @@ namespace magnus
 			return nullptr;
 		auto key = MixHash(HashText("values"), IdentityOf(picture));
 		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(ramp.white) } << 32 | std::bit_cast<std::uint32_t>(ramp.black));
-		key = MixHash(key, ramp.channel);
+		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(ramp.exponent) } << 32 | ramp.channel);
 		if (auto shared = textures_[key].lock())
 			return shared;
 		return ImportPainted(key, TextureUse::kValues, 0, { Keep(picture) }, [this, picture, ramp]() -> TextureBaker::Picture {
