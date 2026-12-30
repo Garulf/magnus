@@ -176,6 +176,7 @@ namespace magnus
 				ShowFog(*sky, sunbeams);
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
+				HoldExposure(sun_ && settings_.steadyExposure ? ExposureUnder(sun_->elevationDegrees, daylight_) : HeldExposure{});
 				const float sunInShade = sun_ && settings_.distantShadows ? SunInShade(sun_->elevationDegrees) * daylight_ : 0.0f;
 				ColorShade(TintOf(LightOfShade(*sky) + LightOfSun(*sky) * sunInShade), 1.0f);
 			}
@@ -192,6 +193,7 @@ namespace magnus
 		if (interior) {
 			AdjustSky(closed ? kNoDaylight : "");
 			Expose(settings_.interiorExposure);
+			HoldExposure({});
 			ColorShade({ 1, 1, 1 }, 0.0f);
 			HideFog();
 		}
@@ -205,6 +207,18 @@ namespace magnus
 		runtime_.SetGameValue("__sky.exposureBias", std::format("{:.2f}", stops).c_str());
 		log::debug("exposure {:.2f} stops", stops);
 		exposure_ = stops;
+	}
+
+	void SkyBridge::HoldExposure(HeldExposure held)
+	{
+		// How many stops a view may still brighten or darken it.
+		constexpr float kLeeway = 0.3f;
+		auto            text = std::format("{:.2f} {:.2f} {:.1f}", held.share, held.stops, kLeeway);
+		if (heldExposure_ == text)
+			return;
+		runtime_.SetGameValue("__sky.openExposure", text.c_str());
+		log::debug("exposure held {}", text);
+		heldExposure_ = std::move(text);
 	}
 
 	void SkyBridge::ColorShade(Vec3 tint, float amount)

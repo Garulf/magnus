@@ -172,3 +172,14 @@ TEST_CASE("light shines through firs, but hardly through bark")
 	CHECK(LightThroughLeaves(-1.0f) == 0.0f);
 	CHECK(LightThroughLeaves(std::numeric_limits<float>::infinity()) == 0.0f);
 }
+
+TEST_CASE("the exposure holds still in sunshine and follows the picture at night")
+{
+	const auto noon = ExposureUnder(75.0f, 1.0f);
+	CHECK(noon.share == 1.0f);
+	CHECK(noon.stops == doctest::Approx(0.95f).epsilon(0.01));
+	CHECK(ExposureUnder(30.0f, 1.0f).stops == doctest::Approx(noon.stops - 0.95f).epsilon(0.01));
+	CHECK(ExposureUnder(10.0f, 1.0f).share == doctest::Approx(0.5f));
+	CHECK(ExposureUnder(75.0f, 0.0f).share == 0.0f);
+	CHECK(ExposureUnder(-20.0f, 1.0f).share == 0.0f);
+}

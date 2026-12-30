@@ -92,6 +92,7 @@ namespace magnus
 			{ "picture.interiorexposure", Bind(settings.interiorExposure, -8.0f, 8.0f) },
 			{ "picture.dayexposure", Bind(settings.dayExposure, -8.0f, 8.0f) },
 			{ "picture.nightexposure", Bind(settings.nightExposure, -8.0f, 8.0f) },
+			{ "picture.steadyexposure", Bind(settings.steadyExposure) },
 		};
 
 		std::string section;

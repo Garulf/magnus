@@ -79,6 +79,16 @@ namespace magnus
 	// How bright the game shows grass beside ground of the same colour, from 0 to 1 for red, green and blue.
 	Vec3 GrassShare(const MeadowLight& light);
 
+	// How far the exposure goes by the light on open, level ground instead of the picture, and how many stops above it.
+	struct HeldExposure
+	{
+		float share{ 0.0f };
+		float stops{ 0.0f };
+	};
+
+	// The game shows sunshine equally bright wherever the eye turns, and level ground darker the lower the sun stands.
+	HeldExposure ExposureUnder(float sunElevationDegrees, float daylight);
+
 	// How brightly the game shows a leaf that is lit from behind, beside one lit from the front. Its soft light reaches
 	// around a leaf by the roll-off of its material.
 	float LightThroughLeaves(float rollOff);

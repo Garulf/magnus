@@ -115,6 +115,18 @@ namespace magnus
 		return { share(onGrass.x, elsewhere.x), share(onGrass.y, elsewhere.y), share(onGrass.z, elsewhere.z) };
 	}
 
+	HeldExposure ExposureUnder(float sunElevationDegrees, float daylight)
+	{
+		// Measured in the village at noon, where the picture itself asked for the right exposure.
+		constexpr float kAboveOpenGround = 1.0f;
+		constexpr float kLow = 5.0f;
+		constexpr float kHigh = 15.0f;
+		if (!std::isfinite(sunElevationDegrees) || sunElevationDegrees <= kLow)
+			return {};
+		const float height = std::sin(std::max(sunElevationDegrees, kHigh) / kDegrees);
+		return { std::clamp((sunElevationDegrees - kLow) / (kHigh - kLow), 0.0f, 1.0f) * std::clamp(daylight, 0.0f, 1.0f), kAboveOpenGround + std::log2(height) };
+	}
+
 	float LightThroughLeaves(float rollOff)
 	{
 		// For a picture of middling brightness, averaged over all directions of the light.
