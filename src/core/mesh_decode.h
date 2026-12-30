@@ -52,6 +52,15 @@ namespace magnus
 		bool Skinned() const { return !boneIndices.empty(); }
 	};
 
+	// How a material shifts its picture and repeats it over the surface.
+	struct Tiling
+	{
+		std::array<float, 2> offset{ 0.0f, 0.0f };
+		std::array<float, 2> repeats{ 1.0f, 1.0f };
+
+		friend bool operator==(const Tiling&, const Tiling&) = default;
+	};
+
 	struct DecodeOptions
 	{
 		bool vertexColors{ true };
@@ -61,6 +70,7 @@ namespace magnus
 		std::optional<Vec3> hairTint{};
 		// Face shapes keep positions apart from the other attributes, four floats per vertex.
 		std::span<const float> separatePositions{};
+		Tiling                 tiling{};
 	};
 
 	float HalfToFloat(std::uint16_t half);

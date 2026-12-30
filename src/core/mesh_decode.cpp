@@ -171,7 +171,7 @@ namespace magnus
 			if (layout.texcoord != VertexLayout::kAbsent) {
 				for (int axis = 0; axis < 2; ++axis) {
 					const float value = HalfToFloat(Read<std::uint16_t>(source + layout.texcoord + axis * 2));
-					vertex.texcoord[axis] = std::isfinite(value) ? value : 0.0f;
+					vertex.texcoord[axis] = (std::isfinite(value) ? value : 0.0f) * options.tiling.repeats[axis] + options.tiling.offset[axis];
 				}
 			}
 			if (layout.normal != VertexLayout::kAbsent) {

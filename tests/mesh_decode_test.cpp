@@ -67,6 +67,14 @@ TEST_CASE("a static vertex decodes to position, UV, normal and colour")
 	CHECK_FALSE(mesh.Skinned());
 }
 
+TEST_CASE("a material repeats and shifts its picture")
+{
+	const auto packed = TypicalVertex();
+	const auto mesh = DecodeVertices(packed.bytes.data(), 1, packed.descriptor, { .tiling = { .offset = { 0.25f, 0.0f }, .repeats = { 6.0f, 2.0f } } });
+	CHECK(mesh.vertices[0].texcoord[0] == 3.25f);
+	CHECK(mesh.vertices[0].texcoord[1] == 2.0f);
+}
+
 TEST_CASE("vertex colours can be turned off")
 {
 	const auto packed = TypicalVertex();

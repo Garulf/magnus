@@ -217,6 +217,15 @@ namespace magnus
 			return game::ToVec3(static_cast<const RE::BSLightingShaderMaterialHairTint&>(material).tintColor);
 		}
 
+		Tiling TilingOf(const RE::BSLightingShaderMaterialBase& material)
+		{
+			const auto& offset = material.texCoordOffset[0];
+			const auto& repeats = material.texCoordScale[0];
+			if (IsTerrain(material) || !std::isfinite(offset.x + offset.y + repeats.x + repeats.y))
+				return {};
+			return { { offset.x, offset.y }, { repeats.x, repeats.y } };
+		}
+
 		// Changes whenever the game gives the shape other geometry, textures or render state.
 		std::uint64_t IdentityOf(RE::BSTriShape& shape, const RE::BSLightingShaderProperty& property)
 		{
@@ -244,6 +253,9 @@ namespace magnus
 			}
 			if (const auto laidOn = LaidOnOf(shape))
 				mix(game::TextureOf(laidOn->material->diffuseTexture.get()));
+			// The offset moves all the time on some shapes, which would be rebuilt each frame.
+			const auto repeats = TilingOf(material).repeats;
+			hash = HashBytes(repeats.data(), sizeof(repeats), hash);
 			if (IsSkin(material))
 				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
@@ -695,7 +707,11 @@ namespace magnus
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
 		entry.leafy = vertexColors && !entry.skinned && property.flags.any(Flag::kTreeAnim);
 		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || IsCovered(property) || laidOn || UsesVertexAlpha(property),
-			.hairTint = HairTintOf(*MaterialOf(property)) };
+			.hairTint = HairTintOf(*MaterialOf(property)), .tiling = TilingOf(*MaterialOf(property)) };
+		if (options.tiling != Tiling{}) {
+			log::debug("tiling of '{}': {:.2f} x {:.2f}, shifted by ({:.2f}, {:.2f})", shape.name.c_str() ? shape.name.c_str() : "",
+				options.tiling.repeats[0], options.tiling.repeats[1], options.tiling.offset[0], options.tiling.offset[1]);
+		}
 
 		DecodedMesh   mesh;
 		std::uint64_t positionsHash = 0;
