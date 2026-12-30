@@ -163,7 +163,7 @@ namespace magnus
 		session.shapes.DrawMoving(origin);
 		const auto view = game::ToGameTransform(source.world);
 		session.shapes.DrawParticles({ view.Column(0), view.Column(1), view.Column(2) }, origin);
-		session.lights.Draw(scene, origin);
+		session.lights.Draw(scene, origin, session.sky.Daylight());
 		LogFirstFrame(camera, game::ToVec3(source.world.translate));
 	}
 

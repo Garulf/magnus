@@ -19,7 +19,7 @@ namespace magnus
 		LightTracker(const LightTracker&) = delete;
 		LightTracker& operator=(const LightTracker&) = delete;
 
-		void Draw(RE::ShadowSceneNode& scene, Vec3 origin);
+		void Draw(RE::ShadowSceneNode& scene, Vec3 origin, float daylight);
 		void Clear();
 
 	private:
@@ -39,5 +39,6 @@ namespace magnus
 		std::unordered_map<const RE::NiLight*, Entry>    lights_;
 		std::uint64_t                                    frame_{ 0 };
 		Vec3                                             ambient_{};
+		float                                            intensity_{ 1.0f };
 	};
 }

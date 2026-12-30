@@ -56,6 +56,9 @@ namespace magnus
 	// goes on below the ground from west to east instead.
 	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times);
 
+	// How much stronger lamps shine in a share of daylight, from the gain they have in full daylight.
+	float LampGain(float gainByDay, float daylight);
+
 	// The hue a lamp's light has together with the room's own light, which the path tracer leaves out, as bright as the lamp alone.
 	Vec3 LitWith(Vec3 lamp, Vec3 ambient);
 

@@ -20,6 +20,9 @@ namespace magnus
 
 		void Update();
 
+		// 1 in daylight, 0 at night and indoors.
+		float Daylight() const { return daylight_; }
+
 	private:
 		void MoveSun(RE::Sky& sky);
 		void ColorSun(Vec3 gameSunlight, float share);
@@ -46,6 +49,7 @@ namespace magnus
 		std::optional<Vec3>      shadeTint_;
 		float                    shadeAmount_{ 0.0f };
 		std::optional<float>     exposure_;
+		float                    daylight_{ 0.0f };
 		std::optional<std::string> skySettings_;
 		const char*              weather_{ nullptr };
 

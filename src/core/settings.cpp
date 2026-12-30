@@ -83,6 +83,7 @@ namespace magnus
 			{ "lights.enabled", Bind(settings.lights) },
 			{ "lights.intensity", Bind(settings.lightIntensity, 0.0f, 1000.0f) },
 			{ "sky.sunrotationoffset", Bind(settings.sunRotationOffset, -360.0f, 360.0f) },
+			{ "lights.gainbyday", Bind(settings.lightGainByDay, 0.0f, 1000.0f) },
 			{ "sky.closedinteriorsdark", Bind(settings.closedInteriorsDark) },
 			{ "sky.fog", Bind(settings.fog) },
 			{ "picture.grade", Bind(settings.grade) },

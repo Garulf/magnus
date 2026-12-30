@@ -123,6 +123,14 @@ TEST_CASE("a lamp takes on the hue of the room's own light and keeps its brightn
 	CHECK(LitWith({}, { 0.2f, 0.2f, 0.2f }).x == 0.0f);
 }
 
+TEST_CASE("lamps gain strength with the daylight")
+{
+	CHECK(LampGain(6.0f, 0.0f) == 1.0f);
+	CHECK(LampGain(6.0f, 1.0f) == 6.0f);
+	CHECK(LampGain(6.0f, 0.5f) == doctest::Approx(3.5f));
+	CHECK(LampGain(6.0f, 2.0f) == 6.0f);
+}
+
 TEST_CASE("only a low sun reaches into the shade")
 {
 	CHECK(SunInShade(75.0f) == 0.0f);

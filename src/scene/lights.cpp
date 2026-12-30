@@ -53,7 +53,7 @@ namespace magnus
 	{
 		if (!light.light || !light.pointLight || light.ambientLight || game::IsHidden(*light.light))
 			return;
-		const auto emitter = MatchSphere(Describe(light, ambient_), settings_.lightIntensity);
+		const auto emitter = MatchSphere(Describe(light, ambient_), intensity_);
 		if (!emitter)
 			return;
 
@@ -78,11 +78,12 @@ namespace magnus
 			runtime_.DrawLight(entry.handle);
 	}
 
-	void LightTracker::Draw(RE::ShadowSceneNode& scene, Vec3 origin)
+	void LightTracker::Draw(RE::ShadowSceneNode& scene, Vec3 origin, float daylight)
 	{
 		++frame_;
 		if (settings_.lights) {
 			ambient_ = AmbientOfRoom();
+			intensity_ = settings_.lightIntensity * LampGain(settings_.lightGainByDay, daylight);
 			const auto& data = scene.GetRuntimeData();
 			for (const auto& light : data.activeLights) {
 				if (light)

@@ -128,6 +128,7 @@ namespace magnus
 		const bool interior = cell->IsInteriorCell();
 		const bool showsSky = cell->cellFlags.any(RE::TESObjectCELL::Flag::kShowSky);
 		EnterPlace(interior, interior && !showsSky && settings_.closedInteriorsDark);
+		daylight_ = 0.0f;
 		auto* sky = RE::Sky::GetSingleton();
 		if (sky && (!interior || showsSky)) {
 			MoveSun(*sky);
@@ -136,6 +137,7 @@ namespace magnus
 			if (!interior) {
 				const float night = NightShare(ReadDayTimes(*sky));
 				const Vec3  sunbeams = SunbeamsOf(*sky);
+				daylight_ = 1.0f - night;
 				ShowFog(*sky, sunbeams);
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));

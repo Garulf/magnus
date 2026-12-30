@@ -82,6 +82,11 @@ namespace magnus
 		return Normalize({ -std::cos(angle), 0.0f, -std::sin(angle) }, kZenith);
 	}
 
+	float LampGain(float gainByDay, float daylight)
+	{
+		return std::lerp(1.0f, gainByDay, std::clamp(daylight, 0.0f, 1.0f));
+	}
+
 	Vec3 LitWith(Vec3 lamp, Vec3 ambient)
 	{
 		const float own = Luminance(ToLinear(lamp));
