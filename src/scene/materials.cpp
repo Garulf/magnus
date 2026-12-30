@@ -114,7 +114,7 @@ namespace magnus
 			description.emissive = glowMap ?
 				Import(static_cast<const RE::BSLightingShaderMaterialGlowmap&>(material).glowTexture.get(), TextureUse::kColor) :
 				description.albedo;
-			description.emissiveIntensity = description.emissive ? strength * settings_.glow : 0.0f;
+			description.emissiveIntensity = description.emissive ? strength * (property.flags.any(Flag::kOwnEmit) ? settings_.glow : settings_.windowGlow) : 0.0f;
 		}
 		return Share(std::move(description));
 	}

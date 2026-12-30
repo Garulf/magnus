@@ -37,6 +37,7 @@ TEST_CASE("numbers are held to their range")
 	CHECK(ParseSettings("[Lights]\nIntensity=nan").lightIntensity == 1.0f);
 	CHECK(ParseSettings("[Picture]\nInteriorExposure=-20").interiorExposure == -8.0f);
 	CHECK_FALSE(ParseSettings("[General]\nSkipGameWorld=0").skipGameWorld);
+	CHECK(ParseSettings("[Materials]\nWindowGlow=0.5").windowGlow == 0.5f);
 	CHECK(ParseSettings("[Materials]\nMetal=9").metal == 4.0f);
 	CHECK(ParseSettings("[Picture]\nNightExposure=2").nightExposure == 2.0f);
 	CHECK(ParseSettings("[Picture]\nDayExposure=20").dayExposure == 8.0f);
