@@ -50,11 +50,6 @@ namespace magnus
 			return static_cast<const RE::BSLightingShaderMaterialBase*>(property.material);
 		}
 
-		bool IsStubble(const RE::BSLightingShaderProperty& property)
-		{
-			return MaterialOf(property)->GetFeature() == RE::BSShaderMaterial::Feature::kHairTint && property.flags.any(Flag::kDecal, Flag::kDynamicDecal);
-		}
-
 		bool HasPlainTriangles(RE::BSTriShape& shape)
 		{
 			switch (shape.GetType().get()) {
@@ -724,11 +719,6 @@ namespace magnus
 		if (indices.empty())
 			return;
 		FillMissingNormals(mesh.vertices, indices);
-
-		// Stubble is a coarse shell that dips into the skin. The game draws it in front all the same.
-		constexpr float kAboveSkin = 0.3f;
-		if (IsStubble(property))
-			Lift(mesh.vertices, kAboveSkin);
 
 		std::vector<Surface> surfaces;
 		auto                 material = MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh, indices);
