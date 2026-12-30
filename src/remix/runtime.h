@@ -70,14 +70,14 @@ namespace magnus
 	struct SettledCover
 	{
 		TextureRef albedo;
+		// Without it the bumps of the material show through.
 		TextureRef normal;
-		TextureRef detailNormal;
 		TextureRef noise;
 		Vec3       tint{ 1.0f, 1.0f, 1.0f };
 		CoverRule  rule{};
 		// How many times the pictures repeat for each time that the noise does.
 		float pictureTiling{ 1.0f };
-		float detailTiling{ 1.0f };
+		float roughness{ 0.8f };
 		// The alpha of the vertex colours keeps it off some parts. For distant things it makes the cover thicker instead.
 		bool  heldOffByAlpha{ false };
 		float thickenedByAlpha{ 0.0f };

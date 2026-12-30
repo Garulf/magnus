@@ -146,16 +146,13 @@ namespace magnus
 		settled.rule = CoverRuleFrom({ numbers.red, numbers.green, numbers.blue, numbers.alpha });
 		settled.tint = { color.red, color.green, color.blue };
 		settled.albedo = Import(pictures->defaultTextureProjDiffuseMap.get(), TextureUse::kColor);
-		settled.normal = Import(pictures->defaultTextureProjNormalMap.get(), TextureUse::kNormal);
-		settled.detailNormal = Import(pictures->defaultTextureProjNormalDetailMap.get(), TextureUse::kNormal);
 		settled.noise = Import(pictures->defaultTextureProjNoiseMap.get(), TextureUse::kValues);
 		settled.pictureTiling = setting("fProjectedUVDiffuseNormalTilingScale:Display");
-		settled.detailTiling = setting("fProjectedUVNormalDetailTilingScale:Display");
 		settled.heldOffByAlpha = !farAway;
 		settled.thickenedByAlpha = farAway ? kThickenedFarAway : 0.0f;
-		log::debug("cover: colour ({:.2f}, {:.2f}, {:.2f}), from {:.2f}, noise {:.2f}, {:.4f} tiles per unit, pictures {} {} {} {}, tiling {:.2f} {:.2f}",
+		log::debug("cover: colour ({:.2f}, {:.2f}, {:.2f}), from {:.2f}, noise {:.2f}, {:.4f} tiles per unit, pictures {} {}, tiling {:.2f}",
 			color.red, color.green, color.blue, settled.rule.threshold, settled.rule.noiseAmount, settled.rule.tilesPerUnit, settled.albedo != nullptr,
-			settled.normal != nullptr, settled.detailNormal != nullptr, settled.noise != nullptr, settled.pictureTiling, settled.detailTiling);
+			settled.noise != nullptr, settled.pictureTiling);
 		return settled;
 	}
 
@@ -205,6 +202,8 @@ namespace magnus
 
 		if (const float strength = EmissiveStrength(property); strength > 0.0f) {
 			const bool glowMap = material.GetFeature() == Feature::kGlowMap;
+		if (description.settled)
+			description.settled->roughness = settings_.roughness;
 			description.emissive = glowMap ?
 				Import(static_cast<const RE::BSLightingShaderMaterialGlowmap&>(material).glowTexture.get(), TextureUse::kColor) :
 				description.albedo;

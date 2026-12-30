@@ -188,7 +188,7 @@ namespace magnus
 			return info;
 		}
 
-		remixapi_MaterialInfoCoverEXT DescribeSettled(const SettledCover& settled, float roughness)
+		remixapi_MaterialInfoCoverEXT DescribeSettled(const SettledCover& settled)
 		{
 			const auto hashOf = [](const TextureRef& texture) { return texture ? texture->Hash() : 0; };
 
@@ -197,10 +197,9 @@ namespace magnus
 			info.bodySize = sizeof(info) - offsetof(remixapi_MaterialInfoCoverEXT, bodySize);
 			info.revision = 1;
 			info.flags = settled.heldOffByAlpha ? REMIXAPI_MATERIAL_COVER_FLAG_VERTEX_ALPHA : 0;
-			info.roughness = roughness;
+			info.roughness = settled.roughness;
 			info.albedo.texture = hashOf(settled.albedo);
 			info.normal.texture = hashOf(settled.normal);
-			info.detailNormal.texture = hashOf(settled.detailNormal);
 			info.noise.texture = hashOf(settled.noise);
 			info.tint[0] = settled.tint.x;
 			info.tint[1] = settled.tint.y;
@@ -211,7 +210,6 @@ namespace magnus
 			info.axisU[0] = info.axisV[1] = settled.rule.tilesPerUnit;
 			info.edge = settled.edge;
 			info.textureScale = settled.pictureTiling;
-			info.detailScale = settled.detailTiling;
 			info.vertexAlphaShift = settled.thickenedByAlpha;
 			return info;
 		}
@@ -284,11 +282,11 @@ namespace magnus
 			hash = MixHash(hash, covering.normal ? covering.normal->Hash() : 0);
 		}
 		if (settled) {
-			for (const auto* texture : { &settled->albedo, &settled->normal, &settled->detailNormal, &settled->noise })
+			for (const auto* texture : { &settled->albedo, &settled->normal, &settled->noise })
 				hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 			hash = HashBytes(&settled->tint, sizeof(settled->tint), hash);
 			hash = HashBytes(&settled->rule, sizeof(settled->rule), hash);
-			for (const float value : { settled->pictureTiling, settled->detailTiling, settled->thickenedByAlpha, settled->edge })
+			for (const float value : { settled->pictureTiling, settled->roughness, settled->thickenedByAlpha, settled->edge })
 				hash = MixHash(hash, std::bit_cast<std::uint32_t>(value));
 			hash = MixHash(hash, settled->heldOffByAlpha);
 		}
@@ -491,7 +489,7 @@ namespace magnus
 
 		remixapi_MaterialInfoCoverEXT settled{};
 		if (description.settled) {
-			settled = DescribeSettled(*description.settled, description.roughness);
+			settled = DescribeSettled(*description.settled);
 			settled.pNext = opaque.pNext;
 			opaque.pNext = &settled;
 		}
