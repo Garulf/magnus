@@ -6,6 +6,7 @@
 #include "core/hash.h"
 #include "core/lighting.h"
 #include "remix/runtime.h"
+#include "scene/texture_bake.h"
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/spdlog.h>
@@ -85,6 +86,28 @@ namespace
 			ComPtr<ID3D11Texture2D>      texture;
 			device->CreateTexture2D(&description, &data, &texture);
 			return texture;
+		}
+
+		// One colour in a compressed format, with every level a game texture has.
+		ComPtr<ID3D11Texture2D> MakeCompressed(UINT size, std::uint16_t color565) const
+		{
+			const std::uint64_t                 block = color565 | std::uint64_t{ color565 } << 16;
+			const std::vector<std::uint64_t>    blocks(std::size_t{ size / 4 } * (size / 4), block);
+			std::vector<D3D11_SUBRESOURCE_DATA> levels;
+			for (UINT edge = size; edge >= 4; edge /= 2)
+				levels.push_back({ blocks.data(), edge / 4 * 8, 0 });
+			const D3D11_TEXTURE2D_DESC description{ size, size, static_cast<UINT>(levels.size()), 1, DXGI_FORMAT_BC1_UNORM, { 1, 0 }, D3D11_USAGE_DEFAULT,
+				D3D11_BIND_SHADER_RESOURCE, 0, 0 };
+			ComPtr<ID3D11Texture2D> texture;
+			device->CreateTexture2D(&description, levels.data(), &texture);
+			return texture;
+		}
+
+		ComPtr<ID3D11ShaderResourceView> ViewOf(ID3D11Texture2D* texture) const
+		{
+			ComPtr<ID3D11ShaderResourceView> view;
+			device->CreateShaderResourceView(texture, nullptr, &view);
+			return view;
 		}
 
 		float Save(const std::string& path) const { return tools::SavePicture(BackBuffer().Get(), path); }
@@ -169,10 +192,10 @@ namespace
 			bent_.reset();
 		}
 
-		void AddBox(Vec3 half, Vec3 offset, std::uint32_t color, bool inside = false)
+		void AddBox(Vec3 half, Vec3 offset, std::uint32_t color, bool inside = false, MaterialRef material = nullptr)
 		{
 			auto       box = MakeBox(half, color, inside);
-			const auto mesh = Create(box);
+			const auto mesh = Create(box, material ? material : material_);
 			if (!mesh)
 				return;
 			meshes_.push_back(mesh);
@@ -190,7 +213,7 @@ namespace
 				box.mesh.boneIndices.insert(box.mesh.boneIndices.end(), { bone, 0, 0, 0 });
 				box.mesh.boneWeights.insert(box.mesh.boneWeights.end(), { 1, 0, 0, 0 });
 			}
-			bent_ = Create(box);
+			bent_ = Create(box, material_);
 			bones_[0] = At(offset);
 			bones_[1] = At(offset + Vec3{ half.z, 0, 0 });
 		}
@@ -272,9 +295,9 @@ namespace
 				std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start).count());
 		}
 
-		MeshRef Create(const Box& box)
+		MeshRef Create(const Box& box, const MaterialRef& material)
 		{
-			const Surface surface{ box.indices, material_ };
+			const Surface surface{ box.indices, material };
 			const auto    mesh = runtime_.CreateMesh(MixHash(HashText("box"), ++created_), box.mesh, { &surface, 1 });
 			if (!mesh)
 				spdlog::error("a mesh FAILED");
@@ -315,6 +338,78 @@ namespace
 		stage.Clear();
 	}
 
+	// The skin of a body step by step, from left to right. Every box should look the same.
+	void Skin(Runtime& runtime, const Window& window, Stage& stage)
+	{
+		constexpr std::uint16_t kSkinColor = 0x9B4A;
+		constexpr std::uint16_t kShine = 0x2104;
+		constexpr UINT          kLargest = 1024;
+		TextureBaker            baker;
+		const auto              large = window.MakeCompressed(2048, kSkinColor);
+		const auto              little = window.MakeCompressed(256, kSkinColor);
+		const auto              shine = window.MakeCompressed(1024, kShine);
+		const auto              largeView = window.ViewOf(large.Get());
+		const auto              littleView = window.ViewOf(little.Get());
+		const auto              shineView = window.ViewOf(shine.Get());
+		const auto              paintLarge = [&] { return baker.BakeSkin(*largeView.Get(), {}); };
+
+		std::uint64_t made = 0;
+		const auto    import = [&](const ComPtr<ID3D11Texture2D>& picture, TextureUse use = TextureUse::kColor) {
+			auto texture = picture ? runtime.ImportTexture(picture.Get(), MixHash(HashText("skin"), ++made), use, use == TextureUse::kColor ? kLargest : 0) : nullptr;
+			if (!texture)
+				spdlog::error("texture {} FAILED", made);
+			return texture;
+		};
+		const auto plain = import(large);
+		const auto copied = import(baker.BakePalette(*littleView.Get(), *littleView.Get(), {}));
+		const auto paintedSmall = import(baker.BakeSkin(*littleView.Get(), {}));
+		const auto painted = import(paintLarge());
+		const auto replaced = import(paintLarge());
+		runtime.ReplacePicture(*replaced, paintLarge().Get(), TextureUse::kColor, kLargest);
+		const auto roughness = import(baker.BakeValues(*shineView.Get(), { 0, 0.8f, 0.3f }), TextureUse::kValues);
+
+		const std::array<std::pair<TextureRef, TextureRef>, 7> looks{ { { plain, nullptr }, { copied, nullptr }, { paintedSmall, nullptr }, { painted, nullptr },
+			{ replaced, nullptr }, { plain, roughness }, { painted, roughness } } };
+		runtime.SetGameValue("__sky.interior", "0");
+		SetSun(runtime, { 0.3f, -1.0f, 1.0f });
+		stage.AddBox({ 2000, 2000, 10 }, { 0, 0, -10 }, Rgb(255, 255, 255));
+		float x = -450.0f;
+		for (const auto& [albedo, roughnessMap] : looks) {
+			MaterialDescription description;
+			description.albedo = albedo;
+			description.roughnessMap = roughnessMap;
+			stage.AddBox({ 55, 55, 55 }, { x, 0, 55 }, Rgb(255, 255, 255), false, runtime.CreateMaterial(std::move(description)));
+			x += 150.0f;
+		}
+		stage.Run("skin", LookAt({ 0, -800, 350 }, { 0, 0, 40 }), nullptr, {});
+		stage.Clear();
+	}
+
+	// A morning in the game's fog: posts 50 m apart, first in clear air, then in dense air, then in the fog the plugin uses.
+	void Fog(Runtime& runtime, Stage& stage)
+	{
+		constexpr float kPostDistance = 3500.0f;
+		runtime.SetGameValue("__sky.interior", "0");
+		runtime.SetOption("rtx.weather.preset", "Clear");
+		SetSun(runtime, { 1.0f, 0.0f, 0.8f });
+		stage.AddBox({ 40000, 40000, 10 }, { 0, 30000, -10 }, Rgb(255, 255, 255));
+		for (int i = 0; i < 10; ++i)
+			stage.AddBox({ 100, 100, 400 }, { i % 2 ? 300.0f + 120.0f * i : -300.0f - 120.0f * i, i * kPostDistance, 400 }, Rgb(255, 255, 255));
+		const auto camera = LookAt({ 0, -700, 250 }, { 0, 1000, 250 });
+		runtime.SetGameValue("__sky.settings", "aerosolDensity=base;");
+		stage.Run("fog_clear", camera, nullptr, {});
+		runtime.SetGameValue("__sky.settings", "fogVisibilityMeters=1140;fogTint=1.0, 0.84, 0.80;aerosolDensity=base;fogAlbedo=base;");
+		stage.Run("fog_dense_air", camera, nullptr, {});
+		runtime.SetGameValue("__sky.settings", "fogVisibilityMeters=0;aerosolDensity=base;");
+		for (const auto& [key, value] : { std::pair{ "glowFogColor", "0.86, 0.78, 0.6" }, { "glowFogNearColor", "0.4, 0.35, 0.3" }, { "glowFogEndMeters", "700" },
+				 { "glowFogPower", "0.7" }, { "glowFogMax", "0.9" }, { "glowFogCutAtMax", "True" }, { "glowFogDisplayBlend", "True" },
+				 { "paletteZenith", "0.45, 0.55, 0.65" }, { "paletteMiddle", "0.8, 0.75, 0.6" }, { "paletteHorizon", "0.9, 0.8, 0.55" },
+				 { "paletteClouds", "0.9, 0.7, 0.5" }, { "paletteHaze", "0.86, 0.78, 0.6" }, { "paletteAmount", "1" }, { "displayLimit", "0.8" } })
+			runtime.SetOption((std::string("rtx.skyProvider.") + key).c_str(), value);
+		stage.Run("fog_as_the_game", camera, nullptr, {});
+		stage.Clear();
+	}
+
 	void Room(Runtime& runtime, Stage& stage)
 	{
 		runtime.SetGameValue("__sky.interior", "1");
@@ -344,7 +439,9 @@ int main()
 		return 1;
 	Stage stage(*runtime, window);
 	Outdoors(*runtime, stage);
+	Skin(*runtime, window, stage);
 	Room(*runtime, stage);
+	Fog(*runtime, stage);
 	spdlog::info("done");
 	spdlog::shutdown();
 	// The runtime's threads may outlive its device, and there is nothing left to save.
