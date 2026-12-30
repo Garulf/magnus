@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 namespace magnus
 {
@@ -80,7 +81,8 @@ namespace magnus
 		// The one texel or few that a whole picture shrinks to: waits for the graphics card.
 		using Texel = std::array<std::uint8_t, 4>;
 		Texel SmallestTexel(ID3D11Texture2D& picture);
-		Texel MeanOf(ID3D11ShaderResourceView& picture);
+		// The picture made small, about as a tree far away shows it. Empty when the graphics card refuses.
+		std::vector<Texel> Thumbnail(ID3D11ShaderResourceView& picture);
 
 		Picture BakeValues(ID3D11ShaderResourceView& picture, const Ramp& ramp);
 

@@ -2,7 +2,10 @@
 
 #include "core/geometry.h"
 
+#include <array>
+#include <cstdint>
 #include <optional>
+#include <span>
 
 namespace magnus
 {
@@ -93,8 +96,11 @@ namespace magnus
 	// around a leaf by the roll-off of its material.
 	float LightThroughLeaves(float rollOff);
 
-	// Whether a tree carries snow, by the average colour of the picture of its branches. Needles and leaves are greener than
-	// snow, and bare twigs are browner.
+	// The average colour of the needles and leaves in a picture, without what lies between them. Black when there are none.
+	Vec3 MeanOfSolid(std::span<const std::array<std::uint8_t, 4>> texels);
+
+	// Whether a tree carries snow, by the average colour of its branches. Needles and leaves are greener than snow, and bare
+	// twigs are browner.
 	bool IsSnowy(Vec3 meanColor);
 
 	// How much brighter the game shows a picture of snowy branches, as it adds the picture to the light that falls on it.

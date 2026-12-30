@@ -141,6 +141,39 @@ namespace magnus
 			return level;
 		}
 
+		std::vector<TextureBaker::Texel> TexelsOf(ID3D11Texture2D& picture, UINT level)
+		{
+			ComPtr<ID3D11Device>        device;
+			ComPtr<ID3D11DeviceContext> context;
+			picture.GetDevice(&device);
+			device->GetImmediateContext(&context);
+
+			D3D11_TEXTURE2D_DESC description;
+			picture.GetDesc(&description);
+			description.Width = SizeAt(description.Width, level);
+			description.Height = SizeAt(description.Height, level);
+			description.MipLevels = 1;
+			description.Usage = D3D11_USAGE_STAGING;
+			description.BindFlags = 0;
+			description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			TextureBaker::Picture    readable;
+			D3D11_MAPPED_SUBRESOURCE mapped;
+			if (FAILED(device->CreateTexture2D(&description, nullptr, &readable)))
+				return {};
+			context->CopySubresourceRegion(readable.Get(), 0, 0, 0, 0, &picture, level, nullptr);
+			if (FAILED(context->Map(readable.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+				return {};
+
+			const std::size_t                texelSize = description.Format == DXGI_FORMAT_R8_UNORM ? 1 : sizeof(TextureBaker::Texel);
+			std::vector<TextureBaker::Texel> texels(static_cast<std::size_t>(description.Width) * description.Height);
+			for (std::size_t i = 0; i < texels.size(); ++i) {
+				const auto* row = static_cast<const std::byte*>(mapped.pData) + i / description.Width * mapped.RowPitch;
+				std::memcpy(texels[i].data(), row + i % description.Width * texelSize, texelSize);
+			}
+			context->Unmap(readable.Get(), 0);
+			return texels;
+		}
+
 		std::optional<D3D11_TEXTURE2D_DESC> DescribePicture(ID3D11ShaderResourceView& view)
 		{
 			ComPtr<ID3D11Resource>  resource;
@@ -536,45 +569,27 @@ void main(uint3 id : SV_DispatchThreadID)
 		});
 	}
 
-	TextureBaker::Texel TextureBaker::MeanOf(ID3D11ShaderResourceView& picture)
+	std::vector<TextureBaker::Texel> TextureBaker::Thumbnail(ID3D11ShaderResourceView& picture)
 	{
-		const auto description = DescribePicture(picture);
+		constexpr UINT kLongestSide = 64;
+		const auto     description = DescribePicture(picture);
 		if (!description)
 			return {};
+		UINT level = 0;
+		while (level + 1 < description->MipLevels && SizeAt(std::max(description->Width, description->Height), level) > kLongestSide)
+			++level;
 		ComPtr<ID3D11Device> device;
 		picture.GetDevice(&device);
-		const UINT smallest = description->MipLevels - 1;
-		const Job  job{ palette_, { &picture, nullptr, nullptr }, SizeAt(description->Width, smallest), SizeAt(description->Height, smallest), 1 };
-		const auto mean = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, smallest, false, false, 1, job.height, false, 1.0f }; });
-		return mean ? SmallestTexel(*mean.Get()) : Texel{};
+		const Job  job{ palette_, { &picture, nullptr, nullptr }, SizeAt(description->Width, level), SizeAt(description->Height, level), 1 };
+		const auto small = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, level, false, false, 1, job.height, false, 1.0f }; });
+		return small ? TexelsOf(*small.Get(), 0) : std::vector<Texel>{};
 	}
 
 	TextureBaker::Texel TextureBaker::SmallestTexel(ID3D11Texture2D& picture)
 	{
-		ComPtr<ID3D11Device>        device;
-		ComPtr<ID3D11DeviceContext> context;
-		picture.GetDevice(&device);
-		device->GetImmediateContext(&context);
-
 		D3D11_TEXTURE2D_DESC description;
 		picture.GetDesc(&description);
-		const UINT smallest = description.MipLevels - 1;
-		description.Width = SizeAt(description.Width, smallest);
-		description.Height = SizeAt(description.Height, smallest);
-		description.MipLevels = 1;
-		description.Usage = D3D11_USAGE_STAGING;
-		description.BindFlags = 0;
-		description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-		Texel                    texel{};
-		Picture                  readable;
-		D3D11_MAPPED_SUBRESOURCE mapped;
-		if (FAILED(device->CreateTexture2D(&description, nullptr, &readable)))
-			return texel;
-		context->CopySubresourceRegion(readable.Get(), 0, 0, 0, 0, &picture, smallest, nullptr);
-		if (FAILED(context->Map(readable.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
-			return texel;
-		std::memcpy(texel.data(), mapped.pData, description.Format == DXGI_FORMAT_R8_UNORM ? 1 : texel.size());
-		context->Unmap(readable.Get(), 0);
-		return texel;
+		const auto texels = TexelsOf(picture, description.MipLevels - 1);
+		return texels.empty() ? Texel{} : texels.front();
 	}
 }

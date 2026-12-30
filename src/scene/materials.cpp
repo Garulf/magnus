@@ -73,7 +73,9 @@ namespace magnus
 
 	bool IsLeaf(const RE::BSLightingShaderProperty& property)
 	{
-		return property.flags.any(Flag::kSoftLighting) && property.flags.any(Flag::kTwoSided) && !property.flags.any(Flag::kSkinned);
+		// The large trees bend in the wind by bones, but on people soft light is not that of leaves.
+		const bool grows = property.flags.any(Flag::kTreeAnim) || !property.flags.any(Flag::kSkinned);
+		return grows && property.flags.any(Flag::kSoftLighting) && property.flags.any(Flag::kTwoSided);
 	}
 
 	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape)
@@ -551,9 +553,10 @@ namespace magnus
 			return false;
 		auto& branches = branches_.try_emplace(picture.get(), Branches{ picture, frame_ }).first->second;
 		if (!branches.gain && frame_ - branches.firstSeen >= kFramesToFill) {
-			const auto mean = baker_.MeanOf(*view);
-			branches.gain = GainOfSnow({ static_cast<float>(mean[0]), static_cast<float>(mean[1]), static_cast<float>(mean[2]) });
-			log::debug("branches of '{}': mean colour ({}, {}, {}), gain {:.2f}", game::NameOf(picture.get()), mean[0], mean[1], mean[2], *branches.gain);
+			const auto mean = MeanOfSolid(baker_.Thumbnail(*view));
+			branches.gain = GainOfSnow(mean);
+			log::debug("branches of '{}': mean colour ({:.0f}, {:.0f}, {:.0f}), gain {:.2f}, {}", game::NameOf(picture.get()), mean.x, mean.y, mean.z, *branches.gain,
+				property.flags.any(Flag::kSkinned) ? "a tree with bones" : "without bones");
 		}
 		return branches.gain.value_or(1.0f) > 1.0f;
 	}

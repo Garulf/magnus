@@ -2,6 +2,7 @@
 #include "core/lighting.h"
 
 #include <doctest/doctest.h>
+#include <array>
 #include <limits>
 
 using namespace magnus;
@@ -139,14 +140,25 @@ TEST_CASE("only a low sun reaches into the shade")
 	CHECK(SunInShade(-5.0f) == 0.0f);
 }
 
+TEST_CASE("only what is solid in a picture of branches counts for its colour")
+{
+	const std::array<std::array<std::uint8_t, 4>, 3> texels{ { { 80, 90, 100, 255 }, { 0, 0, 0, 0 }, { 100, 110, 120, 200 } } };
+	const auto                                       mean = MeanOfSolid(texels);
+	CHECK(mean.x == doctest::Approx(90.0f));
+	CHECK(mean.z == doctest::Approx(110.0f));
+	CHECK(MeanOfSolid({}).y == 0.0f);
+}
+
 TEST_CASE("snow on branches tells by the blue in their picture")
 {
-	const Vec3 snowyFir{ 52, 55, 47 };
-	const Vec3 greenFir{ 50, 51, 32 };
+	const Vec3 snowyFir{ 85, 95, 98 };
+	const Vec3 dustedFir{ 54, 59, 44 };
+	const Vec3 greenFir{ 47, 49, 31 };
 	const Vec3 aspen{ 92, 83, 63 };
 	const Vec3 juniper{ 66, 81, 74 };
 	const Vec3 twigs{ 123, 117, 107 };
 	CHECK(IsSnowy(snowyFir));
+	CHECK_FALSE(IsSnowy(dustedFir));
 	CHECK_FALSE(IsSnowy(greenFir));
 	CHECK_FALSE(IsSnowy(aspen));
 	CHECK_FALSE(IsSnowy(juniper));
@@ -156,8 +168,8 @@ TEST_CASE("snow on branches tells by the blue in their picture")
 
 TEST_CASE("snow shines on dark branches more than on frosted ones")
 {
-	CHECK(GainOfSnow({ 66, 69, 57 }) == doctest::Approx(2.61f).epsilon(0.01));
-	CHECK(GainOfSnow({ 132, 142, 156 }) == doctest::Approx(1.27f).epsilon(0.01));
+	CHECK(GainOfSnow({ 85, 95, 98 }) == doctest::Approx(2.11f).epsilon(0.01));
+	CHECK(GainOfSnow({ 132, 142, 156 }) == doctest::Approx(1.41f).epsilon(0.01));
 	CHECK(GainOfSnow({ 57, 77, 57 }) == 1.0f);
 }
 

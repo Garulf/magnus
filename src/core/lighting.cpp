@@ -142,16 +142,30 @@ namespace magnus
 		return kMost * reach * reach * reach * reach;
 	}
 
+	Vec3 MeanOfSolid(std::span<const std::array<std::uint8_t, 4>> texels)
+	{
+		constexpr std::uint8_t kSolid = 100;
+		Vec3                   sum{};
+		float                  count = 0.0f;
+		for (const auto& [red, green, blue, opacity] : texels) {
+			if (opacity < kSolid)
+				continue;
+			sum = sum + Vec3{ static_cast<float>(red), static_cast<float>(green), static_cast<float>(blue) };
+			++count;
+		}
+		return count > 0.0f ? sum * (1.0f / count) : Vec3{};
+	}
+
 	bool IsSnowy(Vec3 meanColor)
 	{
-		constexpr float kBlueOfSnow = 0.8f;
-		constexpr float kRedOfSnow = 0.9f;
+		constexpr float kBlueOfSnow = 0.9f;
+		constexpr float kRedOfSnow = 0.85f;
 		return meanColor.y > meanColor.x && meanColor.x >= meanColor.y * kRedOfSnow && meanColor.z >= meanColor.y * kBlueOfSnow;
 	}
 
 	float GainOfSnow(Vec3 meanColor)
 	{
-		constexpr float kShown = 180.0f;
+		constexpr float kShown = 200.0f;
 		constexpr float kMost = 3.0f;
 		return IsSnowy(meanColor) ? std::clamp(kShown / meanColor.y, 1.0f, kMost) : 1.0f;
 	}
