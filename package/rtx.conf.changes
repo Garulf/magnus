@@ -39,3 +39,6 @@ rtx.enableIndirectAlphaBlendShadows = False
 
 # Clouds cast no shadows in Skyrim.
 rtx.atmosphere.cloudShadowStrength = 0
+
+# The second layer of ripples on water is as sharp as the first.
+rtx.translucentMaterial.animatedWaterSecondaryNormalLodBias = 0
