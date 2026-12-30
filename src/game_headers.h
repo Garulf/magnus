@@ -6,6 +6,7 @@
 // MapMenu.h needs this one but does not include it.
 #include <RE/B/BSCullingJob.h>
 
+#include <RE/B/BGSTerrainManager.h>
 #include <RE/B/BSDismemberSkinInstance.h>
 #include <RE/B/BSDynamicTriShape.h>
 #include <RE/B/BSEffectShaderMaterial.h>
