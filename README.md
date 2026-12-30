@@ -52,7 +52,8 @@ If the picture is still Skyrim's own, look in `Documents/My Games/Skyrim Special
 | Interface | drawn by the game on top |
 | Water | clear, with moving waves; rivers do not flow |
 | Flames, waterfalls, smoke, sparks | shown |
-| Grass, distant land and buildings | shown; grass does not move in the wind |
+| Grass, distant land and buildings | shown |
+| Grass in the wind | written, not checked yet; trees stand still |
 | Distant trees | written, not checked yet |
 | First-person arms | shown |
 | The game's colour grade | shown |

@@ -22,7 +22,8 @@ add_library(magnus_core STATIC
 	src/core/mesh_decode.cpp
 	src/core/particles.cpp
 	src/core/settings.cpp
-	src/core/water.cpp)
+	src/core/water.cpp
+	src/core/wind.cpp)
 target_include_directories(magnus_core PUBLIC src)
 
 if(WIN32)

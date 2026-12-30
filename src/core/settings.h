@@ -15,6 +15,7 @@ namespace magnus
 		bool  terrain{ true };
 		bool  water{ true };
 		bool  grass{ true };
+		float grassWind{ 1.0f };
 		bool  hands{ true };
 		bool  effects{ true };
 		bool  particles{ true };

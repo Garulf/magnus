@@ -6,6 +6,7 @@
 #include "core/mesh_decode.h"
 #include "core/particles.h"
 #include "core/water.h"
+#include "core/wind.h"
 
 #include <remix_c.h>
 
@@ -126,6 +127,17 @@ namespace magnus
 	};
 	using MeshRef = std::shared_ptr<Mesh>;
 
+	// The game's grass wind at one moment: each copy leans towards the north by a wave that runs across the land.
+	struct GrassLean
+	{
+		BladeBend bend;
+		float     strength{ 0.0f };
+		float     time{ 0.0f };
+		float     previousTime{ 0.0f };
+		// What the wave counts its way from, as east plus north in game units.
+		float waveStart{ 0.0f };
+	};
+
 	struct InstanceLook
 	{
 		AlphaState                     alpha{};
@@ -192,6 +204,9 @@ namespace magnus
 
 		// With copies, the mesh is drawn once for each of them, placed relative to the transform.
 		RetainedHandle CreateRetained(const Mesh& mesh, const Affine& transform, const InstanceLook& look, std::span<const Affine> copies = {});
+		// The rest is what the copies were created with.
+		void           LeanRetained(RetainedHandle handle, const GrassLean& lean, const Mesh& mesh, const Affine& transform, const InstanceLook& look,
+			std::span<const Affine> copies);
 		void           DestroyRetained(RetainedHandle handle);
 		void           MoveRetained(RetainedHandle handle, const Affine& transform);
 		void           ShowRetained(RetainedHandle handle, bool visible);
@@ -232,6 +247,7 @@ namespace magnus
 			PFN_remixapi_ReplaceD3D11TextureEx    replaceTexture;
 			PFN_remixapi_ReleaseD3D11Texture      releaseTexture;
 			PFN_remixapi_CreateRetainedInstance   createRetained;
+			PFN_remixapi_UpdateRetainedInstance   describeRetained;
 			PFN_remixapi_UpdateRetainedInstances  updateRetained;
 			PFN_remixapi_DestroyRetainedInstances destroyRetained;
 			PFN_remixapi_DrawRetainedInstances    drawRetained;

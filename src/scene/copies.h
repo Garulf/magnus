@@ -2,6 +2,7 @@
 
 #include "core/copies.h"
 #include "core/settings.h"
+#include "core/wind.h"
 #include "core/work_budget.h"
 #include "remix/runtime.h"
 #include "scene/materials.h"
@@ -17,6 +18,7 @@
 
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace magnus
 {
@@ -55,16 +57,37 @@ namespace magnus
 			Runtime::RetainedHandle              retained{ 0 };
 			std::uint64_t                        lastSeen{ 0 };
 			bool                                 visible{ false };
+
+			// Only for grass that leans in the wind.
+			std::vector<Affine> copies;
+			BladeBend           bend;
+			float               wavePeriod{ 0.0f };
+			float               windTime{ 0.0f };
+			bool                leaning{ false };
 		};
 
-		MeshRef MeshOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property);
+		struct Tuft
+		{
+			MeshRef   mesh;
+			BladeBend bend;
+		};
+		struct KnownTuft
+		{
+			std::weak_ptr<Mesh> mesh;
+			BladeBend           bend;
+		};
+
+		Tuft    TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property);
 		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);
+		void    Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance);
 
 		Runtime&                                               runtime_;
 		const Settings&                                        settings_;
 		MaterialLibrary&                                       materials_;
 		std::unordered_map<ID3D11Buffer*, Placed>              groups_;
-		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;
+		std::unordered_map<std::uint64_t, KnownTuft>           tufts_;
 		std::uint64_t                                          frame_{ 0 };
+		float                                                  windStrength_{ 0.0f };
+		float                                                  windTimer_{ 0.0f };
 	};
 }

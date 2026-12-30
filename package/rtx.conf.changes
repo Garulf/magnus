@@ -7,9 +7,10 @@ rtx.tonemap.gameGrade = True
 rtx.postfx.external.effectEnabledStates =
 rtx.postfx.external.runGameDrivenWithPostFxOff =
 
-# Skyrim has no rain wetness or plant wind from the plugin yet.
+# Skyrim has no rain wetness or swaying trees from the plugin yet, only grass that leans in the wind.
 rtx.wetness.enable = False
 rtx.windDeform.enable = False
+rtx.windDeform.instanceShear = True
 rtx.rasterParticles.enable = False
 
 # The plugin picks the weather preset itself.

@@ -97,6 +97,45 @@ namespace magnus
 			return blend;
 		}
 
+		remixapi_InstanceInfoGpuInstancingEXT DescribeCopies(std::span<const Affine> copies)
+		{
+			remixapi_InstanceInfoGpuInstancingEXT many{};
+			many.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_GPU_INSTANCING_EXT;
+			many.instanceTransforms_values = reinterpret_cast<const remixapi_Transform*>(copies.data());
+			many.instanceTransforms_count = static_cast<std::uint32_t>(copies.size());
+			return many;
+		}
+
+		// The runtime knows Fallout 4's wave, which is Skyrim's plus 1 at a pace that its weather sets.
+		remixapi_InstanceInfoWindEXT DescribeWind(const GrassLean& lean)
+		{
+			constexpr float         kPace = 0.4f;
+			constexpr float         kWaveLength = 128.0f;
+			constexpr Vec3          kNorth{ 0, 1, 0 };
+			constexpr std::uint32_t kRevision = 2;
+
+			const Vec3                   direction = ToTraced(kNorth);
+			remixapi_InstanceInfoWindEXT wind{};
+			wind.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_WIND_EXT;
+			wind.bodySize = static_cast<std::uint32_t>(sizeof(wind) - offsetof(remixapi_InstanceInfoWindEXT, bodySize));
+			wind.revision = kRevision;
+			wind.model = REMIXAPI_WIND_MODEL_FO4_GRASS;
+			wind.amplitude = 1.0f;
+			wind.ampMin = -lean.strength;
+			wind.ampHalf = lean.strength;
+			wind.direction[0] = direction.x;
+			wind.direction[1] = direction.y;
+			wind.direction[2] = direction.z;
+			wind.time = lean.time;
+			wind.timePrev = lean.previousTime;
+			wind.speed = kPace;
+			wind.weight[0] = lean.bend.atGround;
+			wind.weight[3] = lean.bend.perHeight;
+			wind.phaseOffset = lean.waveStart / kWaveLength;
+			wind.gameScale = 1.0f;
+			return wind;
+		}
+
 		remixapi_InstanceInfo DescribeInstance(const Mesh& mesh, const Affine& transform, const InstanceLook& look, void* next)
 		{
 			remixapi_InstanceInfo info{};
@@ -204,6 +243,7 @@ namespace magnus
 		       magnus::Resolve(module, "remixapi_ReplaceD3D11TextureEx", replaceTexture) &&
 		       magnus::Resolve(module, "remixapi_ReleaseD3D11Texture", releaseTexture) &&
 		       magnus::Resolve(module, "remixapi_CreateRetainedInstance", createRetained) &&
+		       magnus::Resolve(module, "remixapi_UpdateRetainedInstance", describeRetained) &&
 		       magnus::Resolve(module, "remixapi_UpdateRetainedInstances", updateRetained) &&
 		       magnus::Resolve(module, "remixapi_DestroyRetainedInstances", destroyRetained) &&
 		       magnus::Resolve(module, "remixapi_DrawRetainedInstances", drawRetained);
@@ -426,16 +466,25 @@ namespace magnus
 	{
 		auto blend = DescribeBlend(look);
 
-		remixapi_InstanceInfoGpuInstancingEXT many{};
-		many.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_GPU_INSTANCING_EXT;
-		many.instanceTransforms_values = reinterpret_cast<const remixapi_Transform*>(copies.data());
-		many.instanceTransforms_count = static_cast<std::uint32_t>(copies.size());
+		auto many = DescribeCopies(copies);
 		if (!copies.empty())
 			blend.pNext = &many;
 
 		const auto     info = DescribeInstance(mesh, transform, look, &blend);
 		RetainedHandle handle = 0;
 		return Succeeded(exports_.createRetained(&info, &handle)) ? handle : 0;
+	}
+
+	void Runtime::LeanRetained(RetainedHandle handle, const GrassLean& lean, const Mesh& mesh, const Affine& transform, const InstanceLook& look,
+		std::span<const Affine> copies)
+	{
+		auto wind = DescribeWind(lean);
+		auto many = DescribeCopies(copies);
+		auto blend = DescribeBlend(look);
+		many.pNext = &wind;
+		blend.pNext = &many;
+		const auto info = DescribeInstance(mesh, transform, look, &blend);
+		exports_.describeRetained(handle, &info);
 	}
 
 	void Runtime::DestroyRetained(RetainedHandle handle)
