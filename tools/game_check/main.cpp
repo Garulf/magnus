@@ -6,14 +6,19 @@
 #include <SKSE/SKSE.h>
 
 #include <RE/C/Console.h>
+#include <RE/I/ImageSpaceManager.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/M/MainMenu.h>
 #include <RE/M/MessageBoxMenu.h>
+#include <RE/M/Misc.h>
 #include <RE/P/PlayerCamera.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/P/ProcessLists.h>
 #include <RE/R/Renderer.h>
+#include <RE/S/Setting.h>
+#include <RE/S/Sky.h>
 #include <RE/T/TESObjectCELL.h>
+#include <RE/T/TESWeather.h>
 #include <RE/U/UI.h>
 #include <RE/U/UIMessageQueue.h>
 
@@ -71,7 +76,7 @@ namespace
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
 	// a run of its own. MAGNUS_CHECK_TOUR=inn picks the second one.
 	const std::vector<Stop> kVillage{
-		{ "village_noon", "coc Riverwood", { "tgm", "fw 81a", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
+		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
 		{ "village_morning", "", { "set gamehour to 8" }, 12s },
 		{ "village_third_person", "", {}, 8s, true, 10s },
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
@@ -84,6 +89,9 @@ namespace
 		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
 		{ "inn_third_person", "", {}, 6s, true, 10s },
 	};
+
+	// Every stop asks for it again, because the game changes its weather when the hour jumps.
+	constexpr auto kClearWeather = "fw 81a";
 
 	bool ShadersReady()
 	{
@@ -131,6 +139,38 @@ namespace
 		player->data.angle.z = std::fmod(heading + std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
 		player->data.angle.x = 0.0f;
 		spdlog::info("standing before {}", nearest->GetDisplayFullName());
+	}
+
+	// The game's idle camera would circle the player after two minutes without a key press.
+	void KeepCameraStill()
+	{
+		constexpr float kNever = 1.0e6f;
+		if (auto* delay = RE::GetINISetting("fAutoVanityModeDelay:Camera"))
+			delay->data.f = kNever;
+	}
+
+	std::string Text(const RE::NiColor& color)
+	{
+		return std::format("({:.2f}, {:.2f}, {:.2f})", color.red, color.green, color.blue);
+	}
+
+	// Two passes can only be compared where these lines agree.
+	void LogGameLight()
+	{
+		using Color = RE::TESWeather::ColorTypes;
+		const auto* sky = RE::Sky::GetSingleton();
+		if (sky) {
+			const auto color = [sky](Color::ColorType type) { return Text(sky->skyColor[type]); };
+			spdlog::info("weather {:x} at {:.2f}, hour {:.2f}, fog {:.0f} to {:.0f} power {:.2f} max {:.2f}, near {}, far {}, ambient {}, sun {}",
+				sky->currentWeather ? sky->currentWeather->GetFormID() : 0, sky->currentWeatherPct, sky->currentGameHour, sky->fogNear, sky->fogFar,
+				sky->fogPower, sky->fogClamp, color(Color::kFogNear), color(Color::kFogFar), color(Color::kAmbient), color(Color::kSunlight));
+		}
+		if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
+			const auto& image = manager->GetImageSpaceData().baseData;
+			spdlog::info("picture: saturation {:.2f}, brightness {:.2f}, contrast {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}) by {:.2f}, adaptation {:.2f}, white {:.2f}, sun {:.2f}, sky {:.2f}",
+				image.cinematic.saturation, image.cinematic.brightness, image.cinematic.contrast, image.tint.color.red, image.tint.color.green,
+				image.tint.color.blue, image.tint.amount, image.hdr.eyeAdaptStrength, image.hdr.white, image.hdr.sunlightScale, image.hdr.skyScale);
+		}
 	}
 
 	bool InWorld()
@@ -291,12 +331,17 @@ namespace
 			const auto& stop = stops_[stop_];
 			for (const auto& command : stop.commands)
 				RunCommand(command);
+			if (&stops_ == &kVillage)
+				RunCommand(kClearWeather);
+			KeepCameraStill();
 			SKSE::GetTaskInterface()->AddTask([thirdPerson = stop.thirdPerson] {
 				auto* camera = RE::PlayerCamera::GetSingleton();
 				thirdPerson ? camera->ForceThirdPerson() : camera->ForceFirstPerson();
 			});
 			if (stop.meet)
 				SKSE::GetTaskInterface()->AddTask(StandBeforeNearestPerson);
+			else
+				SKSE::GetTaskInterface()->AddTask([] { RE::PlayerCharacter::GetSingleton()->data.angle = { 0.0f, 0.0f, std::numbers::pi_v<float> }; });
 			drawn_ = !stop.drawn;
 			Enter(Phase::kSettle);
 		}
@@ -328,6 +373,7 @@ namespace
 				return;
 			}
 			LogFrameTimes();
+			LogGameLight();
 			spdlog::info("{}: mean brightness {:.1f}", stops_[stop_].name, Save(swapChain, stops_[stop_].name));
 			if (stops_[stop_].film > 0s)
 				BeginFilm(swapChain);
