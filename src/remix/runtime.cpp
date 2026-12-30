@@ -31,6 +31,8 @@ namespace magnus
 		constexpr float kWaveDrift[2]{ 0.0290f, 0.0217f };
 		constexpr float kSwellDrift[2]{ -0.0097f, 0.0161f };
 		constexpr float kSwellScale = 0.31f;
+		// Two layers at the same pace would look like one sliding picture.
+		constexpr float kSwellPace = 0.6f;
 		constexpr float kWaterRefraction = 1.33f;
 		// The runtime's documented size of the struct's third revision.
 		constexpr std::uint32_t kWavesBodySize = sizeof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT) -
@@ -494,6 +496,13 @@ namespace magnus
 			const auto& look = *description.water;
 			translucent.transmittanceColor = { look.transmittance.x, look.transmittance.y, look.transmittance.z };
 			translucent.transmittanceMeasurementDistance = look.distance;
+			if (look.current > 0.0f) {
+				// The pattern moves against the motion of its coordinates.
+				waves.primaryNormalMotion[0] = -look.current / kWaveTile;
+				waves.primaryNormalMotion[1] = 0.0f;
+				waves.secondaryNormalMotion[0] = -look.current * kSwellPace * kSwellScale / kWaveTile;
+				waves.secondaryNormalMotion[1] = 0.0f;
+			}
 			waves.flags |= REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_IN_SCATTER | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_REFLECTION_SCALE |
 			               REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SPARKLE;
 			waves.inScatterColor[0] = look.scatter.x;

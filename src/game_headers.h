@@ -17,6 +17,7 @@
 #include <RE/B/BSLightingShaderMaterialGlowmap.h>
 #include <RE/B/BSLightingShaderMaterialLandscape.h>
 #include <RE/B/BSLightingShaderProperty.h>
+#include <RE/B/BSResourceNiBinaryStream.h>
 #include <RE/B/BSShaderManager.h>
 #include <RE/B/BSShadowLight.h>
 #include <RE/B/BSSubIndexTriShape.h>
@@ -46,6 +47,8 @@
 #include <RE/S/StatsMenu.h>
 #include <RE/S/Sun.h>
 #include <RE/T/TES.h>
+#include <RE/T/TESFile.h>
 #include <RE/T/TESObjectCELL.h>
 #include <RE/T/TESWeather.h>
+#include <RE/T/TESWorldSpace.h>
 #include <RE/U/UI.h>

@@ -8,6 +8,7 @@
 #include "scene/index_readback.h"
 #include "scene/materials.h"
 #include "scene/particles.h"
+#include "scene/rivers.h"
 
 #include "game_headers.h"
 
@@ -143,6 +144,7 @@ namespace magnus
 		ParticleDrawer                                        particles_;
 		CopiesTracker                                         copies_;
 		IndexReadback                                         sharedIndices_;
+		Rivers                                                rivers_;
 		std::uint64_t                                         nextSunReport_{ 0 };
 		std::unordered_map<const RE::BSTriShape*, Entry>      shapes_;
 		std::unordered_map<std::uint64_t, std::weak_ptr<Mesh>> meshes_;

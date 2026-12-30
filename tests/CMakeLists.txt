@@ -22,6 +22,7 @@ add_executable(magnus_tests
 	lighting_test.cpp
 	mesh_decode_test.cpp
 	particles_test.cpp
+	river_test.cpp
 	settings_test.cpp
 	water_test.cpp
 	wind_test.cpp)

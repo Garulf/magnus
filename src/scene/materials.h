@@ -43,7 +43,7 @@ namespace magnus
 		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare);
 		MaterialRef ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers);
 
-		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);
+		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material, float current);
 
 		// The red of the vertex colours picks the line of the palette.
 		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);

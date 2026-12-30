@@ -47,6 +47,7 @@ add_library(Magnus SHARED
 	src/scene/lights.cpp
 	src/scene/materials.cpp
 	src/scene/particles.cpp
+	src/scene/rivers.cpp
 	src/scene/roots.cpp
 	src/scene/shapes.cpp
 	src/scene/sky.cpp

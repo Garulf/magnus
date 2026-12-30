@@ -751,9 +751,13 @@ namespace magnus
 			return;
 		FillMissingNormals(mesh.vertices, indices);
 		MapWavesToWorld(mesh.vertices, game::ToGameTransform(shape.world));
+		using WaterFlag = RE::BSWaterShaderProperty::WaterFlag;
+		const bool flows = settings_.riverFlow > 0.0f && !property.waterFlags.any(WaterFlag::kLODWater) && rivers_.LayWaves(shape, mesh.vertices);
+		log::debug("water at ({:.0f}, {:.0f}), flags {:#x}: {}", shape.worldBound.center.x, shape.worldBound.center.y, property.waterFlags.underlying(),
+			flows ? "flows" : "stands");
 
 		std::vector<Surface> surfaces;
-		surfaces.push_back({ std::move(indices), materials_.ForWater(MaterialOf(property)) });
+		surfaces.push_back({ std::move(indices), materials_.ForWater(MaterialOf(property), flows ? kRiverSpeed * settings_.riverFlow : 0.0f) });
 		entry.look = { .categories = REMIXAPI_INSTANCE_CATEGORY_BIT_ANIMATED_WATER, .doubleSided = true };
 		entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 	}

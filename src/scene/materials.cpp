@@ -243,7 +243,7 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	MaterialRef MaterialLibrary::ForWater(const RE::BSWaterShaderMaterial& material)
+	MaterialRef MaterialLibrary::ForWater(const RE::BSWaterShaderMaterial& material, float current)
 	{
 		const auto deep = RE::NiColor{ material.deepWaterColor.red, material.deepWaterColor.green, material.deepWaterColor.blue };
 
@@ -257,6 +257,7 @@ namespace magnus
 			.sparkleStrength = material.sunSparkleMagnitude,
 			.sparklePower = material.sunSparklePower,
 		});
+		description.water->current = current;
 		const auto& look = *description.water;
 		log::debug("water: fog {:.0f}, fresnel {:.2f}, sparkle {:.2f} to the power of {:.0f}, waves {:.0f} {:.0f} {:.0f} by {:.2f} {:.2f} {:.2f}, scroll ({:.3f}, {:.3f}); mirror {:.1f}, glints {:.2f}",
 			material.aboveWaterFogDistFar, material.fresnelAmount, material.sunSparkleMagnitude, material.sunSparklePower,

@@ -29,6 +29,8 @@ namespace magnus
 		// Glints on ripples that lean one way, in shares of a white surface in the sun.
 		float sparkle{ 0.0f };
 		float sparklePower{ 1.0f };
+		// Units per second along the first texture coordinate. Still water only has drifting waves.
+		float current{ 0.0f };
 
 		friend bool operator==(const WaterLook&, const WaterLook&) = default;
 	};
@@ -41,4 +43,5 @@ namespace magnus
 	void MapWavesToWorld(std::span<SceneVertex> vertices, const GameTransform& world);
 
 	inline constexpr float kWaveTile = 580.0f;
+	inline constexpr float kRiverSpeed = 90.0f;
 }

@@ -23,6 +23,7 @@ add_library(magnus_core STATIC
 	src/core/lighting.cpp
 	src/core/mesh_decode.cpp
 	src/core/particles.cpp
+	src/core/river.cpp
 	src/core/settings.cpp
 	src/core/water.cpp
 	src/core/wind.cpp)
