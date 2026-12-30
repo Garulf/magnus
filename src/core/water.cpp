@@ -23,8 +23,10 @@ namespace magnus
 		constexpr float kBrightestGlint = 8.0f;
 		constexpr float kBroadestGlint = 16.0f;
 		constexpr float kFinestGlint = 16384.0f;
-		// The runtime lights the water's colour with the sky alone, the game with sun and sky.
-		constexpr float kSunAndSkyOverSky = 6.0f;
+		// The runtime lights the water's colour with the sky alone and mirrors what is really around, dark cliffs mostly.
+		// The game lights it with sun and sky and mirrors a painted bright sky. Measured on a river at noon.
+		constexpr float kSunAndSkyOverSky = 30.0f;
+		constexpr float kBrightestColor = 0.5f;
 		constexpr Vec3  kUsualColor{ 0.25f, 0.40f, 0.38f };
 	}
 
@@ -42,7 +44,7 @@ namespace magnus
 		return {
 			.transmittance = { left(color.x), left(color.y), left(color.z) },
 			.distance = deepEnough ? std::clamp(kind.fogDepth, kMinFogDepth, kMaxFogDepth) : kUsualFogDepth,
-			.scatter = color * kSunAndSkyOverSky,
+			.scatter = color * std::min(kSunAndSkyOverSky, kBrightestColor / brightest),
 			.mirror = std::isfinite(kind.fresnel) ? std::clamp(kind.fresnel / kFresnelOfWater, 1.0f, kStrongestMirror) : 1.0f,
 			.sparkle = sparkles ? std::min(ToLinear(kind.sparkleStrength / kSunOnLand), kBrightestGlint) : 0.0f,
 			.sparklePower = sparkles ? std::min(kind.sparklePower, kFinestGlint) : 1.0f,
