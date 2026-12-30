@@ -35,6 +35,8 @@ namespace magnus
 		constexpr const char* kNoSun = "sunIlluminance*=0, 0, 0;";
 
 		constexpr const char* kClearWeather = "Clear";
+		// A clear day of the game has a few thin streaks where the runtime's own has heaps of white.
+		constexpr const char* kThinClouds = "cloudCoverageMean=0.12;cloudDensity*=0.5;";
 
 		DayTimes ReadDayTimes(RE::Sky& sky)
 		{
@@ -263,7 +265,7 @@ namespace magnus
 		const auto fog = settings_.fog ? MatchFog({ sky.fogNear, sky.fogFar, sky.fogPower, sky.fogClamp }) : std::nullopt;
 		// The presets' own haze would add to the game's fog, and dense air would keep the sun from the ground.
 		const bool sunIsGone = sun_ && sun_->elevationDegrees < kSunIsGone;
-		AdjustSky(std::string(fog ? "fogVisibilityMeters=0;aerosolDensity=base;" : "") + (sunIsGone ? kNoSun : ""));
+		AdjustSky(std::string(fog ? "fogVisibilityMeters=0;aerosolDensity=base;" : "") + (sunIsGone ? kNoSun : "") + (weather_ == kClearWeather ? kThinClouds : ""));
 		if (!fog) {
 			HideFog();
 			return;
