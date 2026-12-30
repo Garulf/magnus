@@ -195,7 +195,9 @@ static const float3 kPlainDetail = 0.25;
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-	const float2 at = (id.xy + 0.5) / size;
+	// Proton's compiler reads the skin at decimal addresses if id.xy itself is turned into decimals here.
+	const uint2  halfTexels = 2 * id.xy + 1;
+	const float2 at = (float2)halfTexels / (2 * size);
 	const float4 base = skin.Load(int3(id.xy, level));
 	const float3 tone = painted ? paint.SampleLevel(smooth, at, 0).rgb : tint;
 	const float3 marks = detailed ? detail.SampleLevel(smooth, at, 0).rgb : kPlainDetail;
