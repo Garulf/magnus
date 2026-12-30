@@ -720,7 +720,7 @@ namespace magnus
 		std::vector<Surface> surfaces;
 		// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
 		// that reaches out of the torch.
-		constexpr float kLitByOwnLamp = 0.1f;
+		constexpr float kLitByOwnLamp = 0.04f;
 		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
