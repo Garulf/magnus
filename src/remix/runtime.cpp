@@ -28,16 +28,16 @@ namespace magnus
 		constexpr remixapi_Float3D kUntextured{ 0.5f, 0.5f, 0.5f };
 
 		// Texture widths per second: small waves with the wind and a wide swell across them, which never line up.
-		constexpr float kWaveDrift[2]{ 0.0164f, 0.0123f };
-		constexpr float kSwellDrift[2]{ -0.0055f, 0.0091f };
+		constexpr float kWaveDrift[2]{ 0.0290f, 0.0217f };
+		constexpr float kSwellDrift[2]{ -0.0097f, 0.0161f };
 		constexpr float kSwellScale = 0.31f;
 		constexpr float kWaterRefraction = 1.33f;
-		// The runtime's documented size of the struct's first revision.
-		constexpr std::uint32_t kWavesBodySize = offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, inScatterColor) -
+		// The runtime's documented size of the struct's third revision.
+		constexpr std::uint32_t kWavesBodySize = sizeof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT) -
 		                                         offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, bodySize);
 		constexpr std::uint32_t kReflectivityBodySize = 24;
 		constexpr std::uint32_t kCrevicesBodySize = 24;
-		static_assert(kWavesBodySize == 40);
+		static_assert(kWavesBodySize == 72);
 
 		constexpr float kVerticalFovMin = 1.0f;
 		constexpr float kVerticalFovMax = 170.0f;
@@ -480,7 +480,7 @@ namespace magnus
 		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};
 		waves.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_ANIMATED_NORMAL_EXT;
 		waves.bodySize = kWavesBodySize;
-		waves.revision = 1;
+		waves.revision = 3;
 		waves.flags = REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_MOTION | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SECONDARY_SCALE;
 		std::ranges::copy(kWaveDrift, waves.primaryNormalMotion);
 		std::ranges::copy(kSwellDrift, waves.secondaryNormalMotion);
@@ -491,9 +491,17 @@ namespace magnus
 		translucent.pNext = &waves;
 		translucent.refractiveIndex = kWaterRefraction;
 		if (description.water) {
-			const auto& medium = *description.water;
-			translucent.transmittanceColor = { medium.transmittance.x, medium.transmittance.y, medium.transmittance.z };
-			translucent.transmittanceMeasurementDistance = medium.distance;
+			const auto& look = *description.water;
+			translucent.transmittanceColor = { look.transmittance.x, look.transmittance.y, look.transmittance.z };
+			translucent.transmittanceMeasurementDistance = look.distance;
+			waves.flags |= REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_IN_SCATTER | REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_REFLECTION_SCALE |
+			               REMIXAPI_TRANSLUCENT_ANIMATED_NORMAL_FLAG_SPARKLE;
+			waves.inScatterColor[0] = look.scatter.x;
+			waves.inScatterColor[1] = look.scatter.y;
+			waves.inScatterColor[2] = look.scatter.z;
+			waves.reflectionScale = look.mirror;
+			waves.sparkleStrength = look.sparkle;
+			waves.sparklePower = look.sparklePower;
 		}
 
 		remixapi_MaterialInfoLayersEXT layers = DescribeCoverings(description.coverings);

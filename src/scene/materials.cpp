@@ -249,7 +249,19 @@ namespace magnus
 
 		MaterialDescription description;
 		description.normal = Import(material.normalTexture1.get(), TextureUse::kNormal);
-		description.water = MediumOf(game::ToVec3(material.shallowWaterColor), game::ToVec3(deep), material.aboveWaterFogDistFar);
+		description.water = LookOf({
+			.shallowColor = game::ToVec3(material.shallowWaterColor),
+			.deepColor = game::ToVec3(deep),
+			.fogDepth = material.aboveWaterFogDistFar,
+			.fresnel = material.fresnelAmount,
+			.sparkleStrength = material.sunSparkleMagnitude,
+			.sparklePower = material.sunSparklePower,
+		});
+		const auto& look = *description.water;
+		log::debug("water: fog {:.0f}, fresnel {:.2f}, sparkle {:.2f} to the power of {:.0f}, waves {:.0f} {:.0f} {:.0f} by {:.2f} {:.2f} {:.2f}, scroll ({:.3f}, {:.3f}); mirror {:.1f}, glints {:.2f}",
+			material.aboveWaterFogDistFar, material.fresnelAmount, material.sunSparkleMagnitude, material.sunSparklePower,
+			material.uvScaleA[0], material.uvScaleA[1], material.uvScaleA[2], material.amplitudeA[0], material.amplitudeA[1], material.amplitudeA[2],
+			material.normalScroll1.x, material.normalScroll1.y, look.mirror, look.sparkle);
 		return Share(std::move(description));
 	}
 

@@ -15,9 +15,13 @@ namespace magnus
 	}
 
 	// Skyrim lights in display space, the path tracer in linear light.
+	inline float ToLinear(float display)
+	{
+		return std::pow(std::max(display, 0.0f), kDisplayGamma);
+	}
+
 	inline Vec3 ToLinear(Vec3 display)
 	{
-		const auto      channel = [](float value) { return std::pow(std::max(value, 0.0f), kDisplayGamma); };
-		return { channel(display.x), channel(display.y), channel(display.z) };
+		return { ToLinear(display.x), ToLinear(display.y), ToLinear(display.z) };
 	}
 }

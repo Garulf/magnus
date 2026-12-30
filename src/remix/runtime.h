@@ -109,7 +109,7 @@ namespace magnus
 		bool       clampU{ false };
 		bool       clampV{ false };
 		// Makes the material a clear volume with moving waves, which uses only the normal texture.
-		std::optional<WaterMedium> water{};
+		std::optional<WaterLook> water{};
 		std::vector<Covering>      coverings{};
 		std::optional<SettledCover> settled{};
 

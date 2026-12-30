@@ -16,21 +16,37 @@ namespace magnus
 		constexpr float kMinFogDepth = 16.0f;
 		constexpr float kMaxFogDepth = 16384.0f;
 		constexpr float kUsualFogDepth = 500.0f;
+		constexpr float kFresnelOfWater = 0.02f;
+		constexpr float kStrongestMirror = 16.0f;
+		// The game multiplies the sunlight on land by this at noon, but not the glints on water.
+		constexpr float kSunOnLand = 2.7f;
+		constexpr float kBrightestGlint = 8.0f;
+		constexpr float kBroadestGlint = 16.0f;
+		constexpr float kFinestGlint = 16384.0f;
+		// The runtime lights the water's colour with the sky alone, the game with sun and sky.
+		constexpr float kSunAndSkyOverSky = 3.0f;
 		constexpr Vec3  kUsualColor{ 0.25f, 0.40f, 0.38f };
 	}
 
-	WaterMedium MediumOf(Vec3 shallowColor, Vec3 deepColor, float fogDepth)
+	WaterLook LookOf(const WaterKind& kind)
 	{
-		Vec3  color = ToLinear(shallowColor) * (1.0f - kDeepShare) + ToLinear(deepColor) * kDeepShare;
+		Vec3  color = ToLinear(kind.shallowColor) * (1.0f - kDeepShare) + ToLinear(kind.deepColor) * kDeepShare;
 		float brightest = std::max({ color.x, color.y, color.z });
 		if (!std::isfinite(color.x + color.y + color.z) || brightest <= kDarkestColor) {
 			color = kUsualColor;
 			brightest = kUsualColor.y;
 		}
 		const auto left = [brightest](float channel) { return kLeftAtFogDepth * std::max(channel / brightest, kFaintestHue); };
-		const bool usable = std::isfinite(fogDepth) && fogDepth > 1.0f;
-		return { { left(color.x), left(color.y), left(color.z) },
-			usable ? std::clamp(fogDepth, kMinFogDepth, kMaxFogDepth) : kUsualFogDepth };
+		const bool deepEnough = std::isfinite(kind.fogDepth) && kind.fogDepth > 1.0f;
+		const bool sparkles = std::isfinite(kind.sparkleStrength) && kind.sparkleStrength > 0.0f && std::isfinite(kind.sparklePower) && kind.sparklePower > kBroadestGlint;
+		return {
+			.transmittance = { left(color.x), left(color.y), left(color.z) },
+			.distance = deepEnough ? std::clamp(kind.fogDepth, kMinFogDepth, kMaxFogDepth) : kUsualFogDepth,
+			.scatter = color * kSunAndSkyOverSky,
+			.mirror = std::isfinite(kind.fresnel) ? std::clamp(kind.fresnel / kFresnelOfWater, 1.0f, kStrongestMirror) : 1.0f,
+			.sparkle = sparkles ? std::min(ToLinear(kind.sparkleStrength / kSunOnLand), kBrightestGlint) : 0.0f,
+			.sparklePower = sparkles ? std::min(kind.sparklePower, kFinestGlint) : 1.0f,
+		};
 	}
 
 	void MapWavesToWorld(std::span<SceneVertex> vertices, const GameTransform& world)
