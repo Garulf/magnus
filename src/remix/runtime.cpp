@@ -226,7 +226,7 @@ namespace magnus
 			hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(emissiveIntensity));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
-		hash = MixHash(hash, std::bit_cast<std::uint32_t>(reflectivity));
+		hash = HashBytes(&reflectivity, sizeof(reflectivity), hash);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
@@ -234,7 +234,7 @@ namespace magnus
 			hash = MixHash(hash, covering.albedo ? covering.albedo->Hash() : 0);
 			hash = MixHash(hash, covering.normal ? covering.normal->Hash() : 0);
 		}
-		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u));
+		return MixHash(hash, (clampU ? 1u : 0u) | (clampV ? 2u : 0u) | (glossInNormalAlpha ? 4u : 0u));
 	}
 
 	Material::Material(Runtime& runtime, remixapi_MaterialHandle handle, MaterialDescription description) :
@@ -388,8 +388,10 @@ namespace magnus
 		mirror.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_DIELECTRIC_SPECULAR_EXT;
 		mirror.pNext = opaque.pNext;
 		mirror.bodySize = kReflectivityBodySize;
-		mirror.revision = 1;
-		mirror.dielectricSpecular = { description.reflectivity, description.reflectivity, description.reflectivity };
+		mirror.revision = 3;
+		mirror.dielectricSpecular = { description.reflectivity.x, description.reflectivity.y, description.reflectivity.z };
+		if (description.glossInNormalAlpha)
+			mirror.flags = REMIXAPI_DIELECTRIC_SPECULAR_FLAG_DIRECT_ONLY | REMIXAPI_DIELECTRIC_SPECULAR_FLAG_LEVEL_IN_NORMAL_ALPHA;
 		opaque.pNext = &mirror;
 
 		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};

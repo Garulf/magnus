@@ -24,7 +24,7 @@ namespace magnus
 		constexpr std::int32_t kRepeatU = 1 << 1;
 
 		// The game lets only surfaces with a specular colour shine. All others would show a veil of sky here.
-		constexpr float kDull = 0.004f;
+		constexpr Vec3 kDull{ 0.004f, 0.004f, 0.004f };
 
 		constexpr std::uint32_t kRed = 0;
 		constexpr std::uint32_t kAlpha = 3;
@@ -118,12 +118,10 @@ namespace magnus
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
-		if (!property.flags.any(Flag::kSpecular))
-			description.reflectivity = kDull;
 		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
-		description.roughnessMap = ImportRoughness(property, material);
+		ApplyGloss(description, property, material);
 		description.metalMap = ImportMetal(property, material);
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
@@ -201,16 +199,29 @@ namespace magnus
 		return painted ? painted : Import(plain, TextureUse::kColor);
 	}
 
-	TextureRef MaterialLibrary::ImportRoughness(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
+	void MaterialLibrary::ApplyGloss(MaterialDescription& description, const RE::BSLightingShaderProperty& property,
+		const RE::BSLightingShaderMaterialBase& material)
 	{
-		if (!settings_.gloss || !property.flags.any(Flag::kSpecular) || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects, Flag::kLODLandscape))
-			return nullptr;
+		if (!settings_.gloss || !property.flags.any(Flag::kSpecular) || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects, Flag::kLODLandscape)) {
+			description.reflectivity = kDull;
+			return;
+		}
 
 		// Skin has its mask in a texture of its own, since its normal maps are of another kind.
-		const bool  separate = property.flags.any(Flag::kModelSpaceNormals);
-		const auto* picture = separate ? material.specularBackLightingTexture.get() : material.normalTexture.get();
-		const auto  range = GlossFrom(material.specularPower, settings_.roughness);
-		return range.Varies() ? ImportValues(picture, { separate ? kRed : kAlpha, range.dull, range.shiny }) : nullptr;
+		if (property.flags.any(Flag::kModelSpaceNormals)) {
+			const auto range = GlossFrom(material.specularPower, settings_.roughness);
+			if (range.Varies())
+				description.roughnessMap = ImportValues(material.specularBackLightingTexture.get(), { kRed, range.dull, range.shiny });
+			return;
+		}
+
+		const auto highlight = HighlightFrom({ material.specularPower, material.specularColorScale, game::ToVec3(material.specularColor) }, settings_.roughness);
+		description.roughness = highlight.roughness;
+		description.glossInNormalAlpha = true;
+		// 0 would mean the usual reflectivity to the runtime.
+		description.reflectivity = { std::max(highlight.reflectivity.x, kDull.x), std::max(highlight.reflectivity.y, kDull.y), std::max(highlight.reflectivity.z, kDull.z) };
+		log::debug("highlight of '{}': power {:.0f}, strength {:.2f}, roughness {:.2f}, reflectivity {:.3f}", game::NameOf(material.normalTexture.get()),
+			material.specularPower, material.specularColorScale, highlight.roughness, highlight.reflectivity.y);
 	}
 
 	TextureRef MaterialLibrary::ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)

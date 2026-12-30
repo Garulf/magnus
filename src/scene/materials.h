@@ -66,8 +66,7 @@ namespace magnus
 		TextureRef  ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint);
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
-		// Null for a surface that is equally dull all over.
-		TextureRef  ImportRoughness(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
+		void        ApplyGloss(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);

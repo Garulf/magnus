@@ -77,7 +77,9 @@ namespace magnus
 		float      emissiveIntensity{ 0.0f };
 		float      roughness{ 0.8f };
 		// The share of light that what is not metal mirrors head on, 0.04 for most real things.
-		float      reflectivity{ 0.04f };
+		Vec3 reflectivity{ 0.04f, 0.04f, 0.04f };
+		// The alpha of the normal texture dims the reflectivity, and only the scene's lights get more than usual of it.
+		bool glossInNormalAlpha{ false };
 		// How much of the albedo the scene's light falls on. An effect that only shines has 0.
 		float      litShare{ 1.0f };
 		bool       clampU{ false };
