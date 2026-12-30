@@ -198,7 +198,7 @@ namespace magnus
 		if (!property.flags.any(Flag::kModelSpaceNormals))
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
 		ApplyGloss(description, property, material);
-		description.metalMap = ImportMetal(property, material);
+		ApplyMirror(description, property, material);
 		if (IsCovered(property))
 			description.settled = ImportSettled(property);
 		else if (laidOn)
@@ -325,21 +325,47 @@ namespace magnus
 			material.specularPower, material.specularColorScale, highlight.roughness, highlight.reflectivity.y);
 	}
 
-	TextureRef MaterialLibrary::ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
+	void MaterialLibrary::ApplyMirror(MaterialDescription& description, const RE::BSLightingShaderProperty& property,
+		const RE::BSLightingShaderMaterialBase& material)
 	{
 		if (material.GetFeature() != Feature::kEnvironmentMap || property.flags.any(Flag::kLODObjects, Flag::kHDLODObjects))
-			return nullptr;
-
-		// The game mirrors a painted room in the surface's own colour, which is how metal reflects.
+			return;
 		const auto& mirror = static_cast<const RE::BSLightingShaderMaterialEnvmap&>(material);
-		if (!std::isfinite(mirror.envMapScale) || mirror.envMapScale <= 0.0f || settings_.metal <= 0.0f)
-			return nullptr;
-		constexpr float kToDisplay = 1.0f / kDisplayGamma;
-		const float     strength = ToDisplay(mirror.envMapScale) * settings_.metal;
-		const auto* mask = mirror.envMaskTexture.get();
-		if (game::ViewOf(mask))
-			return ImportValues(mask, { kRed, 0.0f, strength, kToDisplay });
-		return property.flags.any(Flag::kModelSpaceNormals) ? nullptr : ImportValues(material.normalTexture.get(), { kAlpha, 0.0f, strength, kToDisplay });
+		const float strength = mirror.envMapScale * settings_.metal;
+		if (!std::isfinite(strength) || strength <= 0.0f)
+			return;
+		const bool  ownMask = game::ViewOf(mirror.envMaskTexture.get()) != nullptr;
+		const auto* mask = ownMask ? mirror.envMaskTexture.get() : material.normalTexture.get();
+		const auto  channel = ownMask ? kRed : kAlpha;
+		if (!ownMask && property.flags.any(Flag::kModelSpaceNormals))
+			return;
+
+		// The game adds a painted room to the colour of metal, and all light falls on that sum as on paint. One half stays
+		// paint here, so that a lamp lights up the whole of a blade, and the other mirrors what is really around.
+		constexpr float kMirrored = 0.5f;
+		description.albedo = ImportMirroring(material.diffuseTexture.get(), mirror.envTexture.get(), mask, channel, strength);
+		description.metalMap = ImportValues(mask, { channel, 0.0f, std::min(ToDisplay(strength), 1.0f) * kMirrored, 1.0f / kDisplayGamma });
+		log::debug("mirror of '{}': room {}, strength {:.2f}, mask {}", game::NameOf(material.diffuseTexture.get()), game::NameOf(mirror.envTexture.get()),
+			mirror.envMapScale, game::NameOf(mask));
+	}
+
+	TextureRef MaterialLibrary::ImportMirroring(const RE::NiSourceTexture* metal, const RE::NiSourceTexture* room, const RE::NiSourceTexture* mask,
+		std::uint32_t channel, float strength)
+	{
+		if (!game::ViewOf(metal) || !game::ViewOf(room) || !game::ViewOf(mask))
+			return Import(metal, TextureUse::kColor);
+		auto key = MixHash(MixHash(HashText("mirror"), IdentityOf(metal)), MixHash(IdentityOf(room), IdentityOf(mask)));
+		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(strength) } << 32 | channel);
+		if (auto shared = textures_[key].lock())
+			return shared;
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { Keep(metal), Keep(room), Keep(mask) },
+			[this, metal, room, mask, channel, strength]() -> TextureBaker::Picture {
+				auto* metalView = game::ViewOf(metal);
+				auto* roomView = game::ViewOf(room);
+				auto* maskView = game::ViewOf(mask);
+				return metalView && roomView && maskView ? baker_.BakeMirror(*metalView, { *roomView, *maskView, channel, strength }) : nullptr;
+			});
+		return painted ? painted : Import(metal, TextureUse::kColor);
 	}
 
 	TextureRef MaterialLibrary::ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp)

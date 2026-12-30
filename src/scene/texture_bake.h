@@ -35,6 +35,15 @@ namespace magnus
 			ID3D11ShaderResourceView* detail{ nullptr };
 		};
 
+		// A painted room that the game mirrors in metal, where one channel of a mask is white.
+		struct PaintedRoom
+		{
+			ID3D11ShaderResourceView& room;
+			ID3D11ShaderResourceView& mask;
+			std::uint32_t             channel{ 0 };
+			float                     strength{ 1.0f };
+		};
+
 		// One channel of a picture, stretched so that its black and white get these values. What leaves 0 to 1 is cut off.
 		struct Ramp
 		{
@@ -48,6 +57,8 @@ namespace magnus
 		// These give null when the graphics card refuses, and leave the game's own graphics state as it was.
 		Picture BakePalette(ID3D11ShaderResourceView& mask, ID3D11ShaderResourceView& palette, const Lookup& lookup);
 		Picture BakeSkin(ID3D11ShaderResourceView& skin, const SkinTone& tone);
+		// Adds the average of the room to the colour, as light and shade act on both alike in the game.
+		Picture BakeMirror(ID3D11ShaderResourceView& metal, const PaintedRoom& painted);
 		// The one texel or few that a whole picture shrinks to, for the log: waits for the graphics card.
 		using Texel = std::array<std::uint8_t, 4>;
 		Texel SmallestTexel(ID3D11Texture2D& picture);
@@ -81,10 +92,12 @@ namespace magnus
 
 		static const char* const kPaletteSource;
 		static const char* const kSkinSource;
+		static const char* const kMirrorSource;
 		static const char* const kValuesSource;
 
 		Shader                                     palette_{ "palette", kPaletteSource };
 		Shader                                     skin_{ "skin", kSkinSource };
+		Shader                                     mirror_{ "mirror", kMirrorSource };
 		Shader                                     values_{ "values", kValuesSource };
 		Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
 	};

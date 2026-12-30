@@ -43,6 +43,17 @@ namespace magnus
 		};
 		static_assert(sizeof(SkinInput) % 16 == 0);
 
+		struct MirrorInput
+		{
+			std::uint32_t level;
+			std::uint32_t channel;
+			std::uint32_t width;
+			std::uint32_t height;
+			float         strength;
+			float         padding[3]{};
+		};
+		static_assert(sizeof(MirrorInput) % 16 == 0);
+
 		struct ValuesInput
 		{
 			std::uint32_t level;
@@ -208,6 +219,40 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 )";
 
+	const char* const TextureBaker::kMirrorSource = R"(
+Texture2D<float4>         metal : register(t0);
+Texture2D<float4>         mask : register(t1);
+TextureCube<float4>       room : register(t2);
+SamplerState              smooth : register(s0);
+RWTexture2D<unorm float4> target : register(u0);
+
+cbuffer Mirror : register(b0)
+{
+	uint  level;
+	uint  channel;
+	uint2 size;
+	float strength;
+};
+
+static const float kSmallestLevel = 15;
+
+float3 Wall(float3 towards)
+{
+	return room.SampleLevel(smooth, towards, kSmallestLevel).rgb;
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+	const uint2  halfTexels = 2 * id.xy + 1;
+	const float2 at = (float2)halfTexels / (2 * size);
+	const float4 base = metal.Load(int3(id.xy, level));
+	const float4 masks = mask.SampleLevel(smooth, at, 0);
+	const float3 walls = Wall(float3(1, 0, 0)) + Wall(float3(-1, 0, 0)) + Wall(float3(0, 1, 0)) + Wall(float3(0, -1, 0)) + Wall(float3(0, 0, 1)) + Wall(float3(0, 0, -1));
+	target[id.xy] = float4(saturate(base.rgb + walls / 6 * strength * (channel == 3 ? masks.a : masks.r)), base.a);
+}
+)";
+
 	const char* const TextureBaker::kValuesSource = R"(
 Texture2D<float4>        picture : register(t0);
 RWTexture2D<unorm float> target : register(u0);
@@ -322,6 +367,22 @@ void main(uint3 id : SV_DispatchThreadID)
 		const Job  job{ skin_, { &skin, tone.paint, tone.detail }, SizeAt(picture->Width, first), SizeAt(picture->Height, first), picture->MipLevels - first };
 		return Run(*device.Get(), job, [&](UINT level) {
 			return SkinInput{ tone.tint, first + level, tone.paint != nullptr, tone.detail != nullptr, SizeAt(job.width, level), SizeAt(job.height, level) };
+		});
+	}
+
+	TextureBaker::Picture TextureBaker::BakeMirror(ID3D11ShaderResourceView& metal, const PaintedRoom& painted)
+	{
+		D3D11_SHADER_RESOURCE_VIEW_DESC room;
+		painted.room.GetDesc(&room);
+		const auto picture = DescribePicture(metal);
+		if (!picture || room.ViewDimension != D3D11_SRV_DIMENSION_TEXTURECUBE)
+			return nullptr;
+		ComPtr<ID3D11Device> device;
+		metal.GetDevice(&device);
+		const UINT first = FirstLevel(*picture);
+		const Job  job{ mirror_, { &metal, &painted.mask, &painted.room }, SizeAt(picture->Width, first), SizeAt(picture->Height, first), picture->MipLevels - first };
+		return Run(*device.Get(), job, [&](UINT level) {
+			return MirrorInput{ first + level, painted.channel, SizeAt(job.width, level), SizeAt(job.height, level), painted.strength };
 		});
 	}
 

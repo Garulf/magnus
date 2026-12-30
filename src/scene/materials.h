@@ -78,7 +78,8 @@ namespace magnus
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
 		void        ApplyGloss(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
-		TextureRef  ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
+		void        ApplyMirror(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
+		TextureRef  ImportMirroring(const RE::NiSourceTexture* metal, const RE::NiSourceTexture* room, const RE::NiSourceTexture* mask, std::uint32_t channel, float strength);
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
