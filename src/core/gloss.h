@@ -31,6 +31,6 @@ namespace magnus
 		Vec3 reflectivity{};
 	};
 
-	// A highlight as wide and as bright in its middle as the game's.
+	// A highlight that adds as much light to a bumpy surface as the game's.
 	Highlight HighlightFrom(const GameHighlight& game, float plainRoughness);
 }

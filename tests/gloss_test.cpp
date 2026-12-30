@@ -27,9 +27,14 @@ TEST_CASE("a surface never gets duller than its plain roughness")
 TEST_CASE("a highlight is as bright however sharp it is")
 {
 	const auto middle = [](const Highlight& highlight) { return highlight.reflectivity.y / (4.0f * std::pow(highlight.roughness, 4.0f)); };
-	CHECK(middle(HighlightFrom({ .power = 30.0f }, 0.8f)) == doctest::Approx(2.0f));
-	CHECK(middle(HighlightFrom({ .power = 200.0f }, 0.8f)) == doctest::Approx(2.0f));
-	CHECK(middle(HighlightFrom({ .power = 200.0f, .strength = 0.5f }, 0.8f)) == doctest::Approx(1.0f));
+	CHECK(middle(HighlightFrom({ .power = 30.0f }, 0.8f)) == doctest::Approx(0.8f));
+	CHECK(middle(HighlightFrom({ .power = 200.0f }, 0.8f)) == doctest::Approx(0.8f));
+	CHECK(middle(HighlightFrom({ .power = 200.0f, .strength = 0.5f }, 0.8f)) == doctest::Approx(0.4f));
+}
+
+TEST_CASE("a highlight is sharper than the plain gloss of the same surface")
+{
+	CHECK(HighlightFrom({ .power = 30.0f }, 0.8f).roughness < GlossFrom(30.0f, 0.8f).shiny);
 }
 
 TEST_CASE("a highlight keeps its colour and mirrors half the light at most")
