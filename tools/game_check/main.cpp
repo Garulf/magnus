@@ -71,12 +71,16 @@ namespace
 		bool                     drawn{ false };
 		// Stands in front of the nearest person and looks at them, without turning.
 		bool                     meet{ false };
+		// Films without turning.
+		bool                     still{ false };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
 	// a run of its own. MAGNUS_CHECK_TOUR=inn picks the second one.
 	const std::vector<Stop> kVillage{
 		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s },
+		// Grass and leaves in the wind.
+		{ "village_wind", "", {}, 5s, false, 10s, false, false, true },
 		{ "village_morning", "", { "set gamehour to 8" }, 12s },
 		{ "village_third_person", "", {}, 8s, true, 10s },
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
@@ -402,7 +406,7 @@ namespace
 			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
 			if (progress < 1.0f && SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer)))) {
 				recorder_->Add(buffer.Get());
-				if (stops_[stop_].meet)
+				if (stops_[stop_].meet || stops_[stop_].still)
 					return;
 				RE::PlayerCharacter::GetSingleton()->data.angle.z =
 					std::fmod(firstHeading_ + progress * 2.0f * std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
