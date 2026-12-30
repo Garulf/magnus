@@ -575,7 +575,9 @@ namespace magnus
 		std::memcpy(info.transform, world.matrix, sizeof(info.transform));
 		std::ranges::fill(info.emission, batch.emission);
 		info.softDistance = batch.softDistance;
-		info.skyLight = batch.lit ? 1.0f : 0.0f;
+		// The runtime takes this light from the blue of the sky's zenith. In full it turns grey smoke blue.
+		constexpr float kSkyShare = 0.35f;
+		info.skyLight = batch.lit ? kSkyShare : 0.0f;
 		if (const auto status = api_.DrawParticleBatch(&info); !Succeeded(status) && !std::exchange(particlesRefused_, true))
 			log::error("the runtime refused particles, error {}", static_cast<int>(status));
 	}

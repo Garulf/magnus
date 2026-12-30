@@ -21,6 +21,13 @@ namespace magnus
 		return FogInMeters{ std::max(fog.start, 0.0f) / kUnitsPerMeter, fog.end / kUnitsPerMeter, fog.power, std::min(fog.max, 1.0f) };
 	}
 
+	float FogLevel(float nightShare)
+	{
+		constexpr float kDay = 1.3f;
+		constexpr float kNight = 4.5f;
+		return std::lerp(kDay, kNight, std::clamp(nightShare, 0.0f, 1.0f));
+	}
+
 	float SkyLimit(Vec3 brightestSkyColor, float nightShare)
 	{
 		constexpr float kDarkest = 0.05f;

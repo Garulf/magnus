@@ -39,3 +39,10 @@ TEST_CASE("the sky is as bright as the game's by day and free by night")
 	CHECK(SkyLimit({ 0.5f, 0.5f, 0.5f }, 1.0f) == 0.0f);
 	CHECK(SkyLimit({}, 0.0f) > 0.0f);
 }
+
+TEST_CASE("fog shines more by night")
+{
+	CHECK(FogLevel(0.0f) >= 1.0f);
+	CHECK(FogLevel(1.0f) > FogLevel(0.5f));
+	CHECK(FogLevel(7.0f) == FogLevel(1.0f));
+}

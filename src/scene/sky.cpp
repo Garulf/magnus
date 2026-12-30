@@ -100,7 +100,7 @@ namespace magnus
 			ShowWeather(*sky);
 			if (!interior) {
 				const float night = NightShare(ReadDayTimes(*sky));
-				ShowFog(*sky);
+				ShowFog(*sky, night);
 				PaintSky(*sky, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
 				ColorShade(TintOf(game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient])), 1.0f);
@@ -167,7 +167,7 @@ namespace magnus
 		ShowOption("rtx.skyProvider.glowFogMax", "0");
 	}
 
-	void SkyBridge::ShowFog(const RE::Sky& sky)
+	void SkyBridge::ShowFog(const RE::Sky& sky, float night)
 	{
 		using Color = RE::TESWeather::ColorTypes;
 		const auto fog = settings_.fog ? MatchFog({ sky.fogNear, sky.fogFar, sky.fogPower, sky.fogClamp }) : std::nullopt;
@@ -183,6 +183,7 @@ namespace magnus
 		ShowOption(prefix + "StartMeters", std::format("{:.0f}", fog->start));
 		ShowOption(prefix + "EndMeters", std::format("{:.0f}", fog->end));
 		ShowOption(prefix + "Power", std::format("{:.2f}", fog->power));
+		ShowOption(prefix + "DisplayLevel", std::format("{:.1f}", FogLevel(night)));
 		ShowOption(prefix + "CutAtMax", "True");
 		ShowOption(prefix + "DisplayBlend", "True");
 		ShowOption(prefix + "Max", std::format("{:.2f}", fog->max));

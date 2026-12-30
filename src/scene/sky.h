@@ -25,7 +25,7 @@ namespace magnus
 		void ColorSun(Vec3 gameSunlight, float share);
 		void MoveMoon(const RE::Sky& sky);
 		void ShowWeather(const RE::Sky& sky);
-		void ShowFog(const RE::Sky& sky);
+		void ShowFog(const RE::Sky& sky, float night);
 		void HideFog();
 		void PaintSky(const RE::Sky& sky, float night);
 		void ShowOption(const std::string& key, std::string value);
