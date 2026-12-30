@@ -1,16 +1,13 @@
 #pragma once
 
+#include "planar.h"
+
 #include <d3d11.h>
 
 #include <string>
 
 namespace magnus::tools
 {
-	struct Rgb
-	{
-		unsigned r, g, b;
-	};
-
 	bool Readable(DXGI_FORMAT format);
 	Rgb  Decode(DXGI_FORMAT format, const unsigned char* pixel);
 

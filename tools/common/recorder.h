@@ -17,15 +17,17 @@
 
 namespace magnus::tools
 {
-	// Writes the picture of every frame it is shown as raw video with a constant frame rate, for ffmpeg to encode later.
+	// Keeps the picture of every frame it is shown as raw video with a constant frame rate, for ffmpeg to encode later.
 	// Frames are read back two frames late, so that the game never waits for the graphics card.
+	// The film stays in memory until the end, about 100 MB per second: a busy disk makes everybody wait who writes a log.
 	class Recorder
 	{
 	public:
 		static constexpr int kFramesPerSecond = 30;
 
-		// The file is <path>.<width>x<height>.raw, in ffmpeg's rgb24.
+		// The file is <path>.<width>x<height>.raw, in ffmpeg's yuv420p with the colours of BT.709.
 		Recorder(ID3D11Texture2D* example, const std::string& path);
+		// Writes the film, which takes seconds.
 		~Recorder();
 		Recorder(const Recorder&) = delete;
 		Recorder& operator=(const Recorder&) = delete;
@@ -48,8 +50,9 @@ namespace magnus::tools
 			std::size_t       repeats;
 		};
 
-		void ReadBack(Slot& slot);
-		void Write();
+		void              ReadBack(Slot& slot);
+		std::vector<char> SpareBuffer();
+		void              Pack();
 
 		Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
 		std::array<Slot, 3>                         slots_;
@@ -62,11 +65,13 @@ namespace magnus::tools
 		std::size_t                                 dropped_{ 0 };
 		bool                                        ready_{ false };
 
-		std::ofstream           file_;
-		std::mutex              mutex_;
-		std::condition_variable wake_;
-		std::deque<Frame>       queue_;
-		bool                    done_{ false };
-		std::thread             writer_;
+		std::ofstream                  file_;
+		std::mutex                     mutex_;
+		std::condition_variable        wake_;
+		std::deque<Frame>              queue_;
+		std::vector<std::vector<char>> spare_;
+		std::vector<Frame>             film_;
+		bool                           done_{ false };
+		std::thread                    packer_;
 	};
 }

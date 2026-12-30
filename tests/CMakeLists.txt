@@ -19,13 +19,17 @@ add_executable(magnus_tests
 	distant_land_test.cpp
 	geometry_test.cpp
 	hash_test.cpp
+	looks_test.cpp
+	planar_test.cpp
 	lighting_test.cpp
 	mesh_decode_test.cpp
 	particles_test.cpp
 	river_test.cpp
 	settings_test.cpp
 	water_test.cpp
-	wind_test.cpp)
-target_include_directories(magnus_tests PRIVATE "${doctest_SOURCE_DIR}")
+	wind_test.cpp
+	../tools/common/looks.cpp
+	../tools/common/planar.cpp)
+target_include_directories(magnus_tests PRIVATE "${doctest_SOURCE_DIR}" ../tools)
 target_link_libraries(magnus_tests PRIVATE magnus_core)
 add_test(NAME magnus_tests COMMAND magnus_tests)

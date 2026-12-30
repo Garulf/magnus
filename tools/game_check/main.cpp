@@ -28,7 +28,7 @@
 #include <RE/U/UI.h>
 #include <RE/U/UIMessageQueue.h>
 
-#include "common/light_study.h"
+#include "common/look_study.h"
 #include "common/picture.h"
 #include "common/recorder.h"
 
@@ -64,6 +64,7 @@ namespace
 	constexpr auto  kShaderLimit = 420s;
 	constexpr auto  kProbeInterval = 5s;
 	constexpr auto  kRuntimeLog = L"rtx-remix/logs/remix-dxvk.log";
+	constexpr auto  kLooks = L"Data/SKSE/Plugins/MagnusLooks.txt";
 	constexpr auto  kShadersReady = "[ShaderPrewarm] startup prewarm finished";
 
 	struct Stop
@@ -80,38 +81,43 @@ namespace
 		bool                     meet{ false };
 		// Films without turning.
 		bool                     still{ false };
-		// Also saves pictures of the traced view that each lack one kind of light.
-		bool                     study{ false };
+		// Also saves pictures of the traced view in each look of this section of the file of looks.
+		std::string              looks{};
 		// Where the player looks at first, in degrees from north, and how far down.
 		float                    heading{ 180.0f };
 		float                    lowered{ 0.0f };
+		// Stands before the largest light of the place and looks at it.
+		bool                     warm{ false };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
 	// a run of its own. MAGNUS_CHECK_TOUR names the place.
 	const std::vector<Stop> kVillage{
-		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s, false, false, false, true },
+		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s, false, false, false, "day" },
 		// Grass and leaves in the wind.
 		{ "village_wind", "", {}, 5s, false, 10s, false, false, true },
-		{ "village_morning", "", { "set gamehour to 8" }, 12s, false, 0s, false, false, false, true },
+		{ "village_morning", "", { "set gamehour to 8" }, 12s, false, 0s, false, false, false, "day" },
 		{ "village_third_person", "", {}, 8s, true, 10s },
-		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s, false, false, false, true },
+		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s, false, false, false, "night" },
 		// A steel sword and a torch, by day.
-		{ "village_hands", "", { "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true },
+		{ "village_hands", "", { "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true, false, false, "day" },
 		// Last, because the player leaves the place that the other stops share.
 		{ "village_people", "", { "set gamehour to 12", "tai" }, 10s, false, 10s, false, true },
 	};
 	const std::vector<Stop> kInn{
 		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
 		{ "inn_third_person", "", {}, 6s, true, 10s },
+		{ "inn_fire", "", { "tcl" }, 10s, false, 15s, false, false, false, "room", 0.0f, 0.0f, true },
 	};
 	const std::vector<Stop> kRiver{
-		{ "river", "coc RiverwoodBridge", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+		{ "river", "coc RiverwoodBridge", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s, false, false, false, "day" },
+		// The low sun over the water.
+		{ "river_evening", "", { "set gamehour to 18.5" }, 12s, false, 15s, false, false, false, "day", 270.0f },
 		// In the air before the rapids above the village.
-		{ "waterfall", "", { "tcl", "player.setpos x 9400", "player.setpos y -51650", "player.setpos z 150" }, 15s, false, 10s, false, false, true, false, 270.0f, 12.0f },
+		{ "waterfall", "", { "set gamehour to 12", "tcl", "player.setpos x 9400", "player.setpos y -51650", "player.setpos z 150" }, 15s, false, 10s, false, false, true, "", 270.0f, 12.0f },
 	};
 	const std::vector<Stop> kSnow{
-		{ "snow", "coc DawnstarExterior01", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+		{ "snow", "coc DawnstarExterior01", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s, false, false, false, "day" },
 		{ "snow_night", "", { "set gamehour to 0" }, 10s, false, 10s },
 	};
 
@@ -173,6 +179,34 @@ namespace
 		player->data.angle.z = std::fmod(heading + std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
 		player->data.angle.x = 0.0f;
 		spdlog::info("standing before {}", nearest->GetDisplayFullName());
+	}
+
+	void StandBeforeLargestLight()
+	{
+		constexpr float kSteps = 330.0f;
+		constexpr float kEyes = 120.0f;
+		auto*           player = RE::PlayerCharacter::GetSingleton();
+		RE::NiPoint3    light;
+		std::uint32_t   radius = 0;
+		player->GetParentCell()->ForEachReference([&](RE::TESObjectREFR* reference) {
+			const auto* base = reference->GetBaseObject();
+			const auto* lamp = base ? base->As<RE::TESObjectLIGH>() : nullptr;
+			if (lamp && reference->Is3DLoaded() && lamp->data.radius > radius) {
+				radius = lamp->data.radius;
+				light = reference->GetPosition();
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		if (radius == 0) {
+			spdlog::warn("no light is near");
+			return;
+		}
+		auto away = player->GetPosition() - light;
+		away.z = 0.0f;
+		away.Unitize();
+		player->SetPosition(light + away * kSteps - RE::NiPoint3{ 0.0f, 0.0f, kEyes }, true);
+		player->data.angle = { 0.0f, 0.0f, std::atan2(-away.x, -away.y) };
+		spdlog::info("standing before a light that reaches {}, at ({:.0f}, {:.0f}, {:.0f})", radius, light.x, light.y, light.z);
 	}
 
 	// The game's idle camera would circle the player after two minutes without a key press.
@@ -414,6 +448,8 @@ namespace
 			});
 			if (stop.meet)
 				SKSE::GetTaskInterface()->AddTask(StandBeforeNearestPerson);
+			else if (stop.warm)
+				SKSE::GetTaskInterface()->AddTask(StandBeforeLargestLight);
 			else
 				SKSE::GetTaskInterface()->AddTask([heading = stop.heading, lowered = stop.lowered] {
 					constexpr float kRadians = std::numbers::pi_v<float> / 180.0f;
@@ -431,10 +467,8 @@ namespace
 			SKSE::GetTaskInterface()->AddTask([] { RE::PlayerCharacter::GetSingleton()->DrawWeaponMagicHands(true); });
 		}
 
-		void LogFrameTimes()
+		static void LogFrameTimes(std::vector<float> times)
 		{
-			// The second half only: the first one still streams the place in.
-			std::vector<float> times(frameMs_.begin() + static_cast<std::ptrdiff_t>(frameMs_.size() / 2), frameMs_.end());
 			if (times.empty())
 				return;
 			std::ranges::sort(times);
@@ -449,12 +483,13 @@ namespace
 				CloseMessageBox();
 				return;
 			}
-			LogFrameTimes();
+			// The second half only: the first one still streams the place in.
+			LogFrameTimes({ frameMs_.begin() + static_cast<std::ptrdiff_t>(frameMs_.size() / 2), frameMs_.end() });
 			LogGameLight();
-			if (stops_[stop_].study)
+			if (!stops_[stop_].looks.empty())
 				SKSE::GetTaskInterface()->AddTask(LogSunBlockers);
 			spdlog::info("{}: mean brightness {:.1f}", stops_[stop_].name, Save(swapChain, stops_[stop_].name));
-			if (traced_ && stops_[stop_].study)
+			if (traced_ && !stops_[stop_].looks.empty())
 				BeginStudy(swapChain);
 			else
 				LeaveStill(swapChain);
@@ -470,16 +505,23 @@ namespace
 
 		void BeginStudy(IDXGISwapChain* swapChain)
 		{
-			if (!lights_)
-				lights_ = std::make_unique<magnus::tools::LightStudy>();
-			if (!lights_->Ready()) {
-				spdlog::error("the runtime cannot be reached, no light study");
+			std::ifstream file{ std::filesystem::path(kLooks) };
+			looks_ = magnus::tools::ReadLooks(file, stops_[stop_].looks);
+			if (!study_)
+				study_ = std::make_unique<magnus::tools::LookStudy>();
+			if (looks_.size() < 2 || !study_->Ready()) {
+				spdlog::error("no looks or no runtime, nothing to compare");
 				LeaveStill(swapChain);
 				return;
 			}
-			lights_->HoldExposure(true);
-			studied_ = 0;
-			lights_->TakeOut(magnus::tools::LightSwitches()[studied_]);
+			study_->HoldExposure(true);
+			TryLook(1);
+		}
+
+		void TryLook(std::size_t look)
+		{
+			studied_ = look;
+			study_->Apply(looks_[look]);
 			Enter(Phase::kStudy);
 		}
 
@@ -488,16 +530,15 @@ namespace
 			constexpr auto kTimeToClear = 2000ms;
 			if (Elapsed() < kTimeToClear)
 				return;
-			const auto  switches = magnus::tools::LightSwitches();
-			const auto& light = switches[studied_];
-			spdlog::info("{} {}: mean brightness {:.1f}", stops_[stop_].name, light.name, Save(swapChain, stops_[stop_].name + "_" + light.name));
-			lights_->PutBack(light);
-			if (++studied_ < switches.size()) {
-				lights_->TakeOut(switches[studied_]);
-				Enter(Phase::kStudy);
+			const auto& look = looks_[studied_];
+			LogFrameTimes(frameMs_);
+			spdlog::info("{} {}: mean brightness {:.1f}", stops_[stop_].name, look.name, Save(swapChain, stops_[stop_].name + "_" + look.name));
+			study_->Apply(magnus::tools::Undo(look, looks_.front()));
+			if (studied_ + 1 < looks_.size()) {
+				TryLook(studied_ + 1);
 				return;
 			}
-			lights_->HoldExposure(false);
+			study_->HoldExposure(false);
 			LeaveStill(swapChain);
 		}
 
@@ -529,8 +570,10 @@ namespace
 					std::fmod(firstHeading_ + progress * 2.0f * std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
 				return;
 			}
-			spdlog::info("{}: filmed, {} frames were too fast for the disk", stops_[stop_].name, recorder_->Dropped());
+			spdlog::info("{}: filmed, {} frames were too fast for the recorder", stops_[stop_].name, recorder_->Dropped());
+			LogFrameTimes(frameMs_);
 			recorder_.reset();
+			spdlog::info("{}: film saved", stops_[stop_].name);
 			RE::PlayerCharacter::GetSingleton()->data.angle.z = firstHeading_;
 			NextStop();
 		}
@@ -557,7 +600,8 @@ namespace
 		float                   firstHeading_{ 0.0f };
 		bool                    drawn_{ true };
 		std::unique_ptr<magnus::tools::Recorder> recorder_;
-		std::unique_ptr<magnus::tools::LightStudy> lights_;
+		std::unique_ptr<magnus::tools::LookStudy> study_;
+		std::vector<magnus::tools::Look> looks_;
 		std::size_t             studied_{ 0 };
 		bool                    traced_;
 		bool                    ready_;

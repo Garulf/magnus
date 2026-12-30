@@ -71,8 +71,10 @@ target_link_libraries(scene_check PRIVATE magnus_core spdlog::spdlog d3d11 dxgi 
 
 add_library(MagnusGameCheck SHARED EXCLUDE_FROM_ALL
 	tools/game_check/main.cpp
-	tools/common/light_study.cpp
+	tools/common/look_study.cpp
+	tools/common/looks.cpp
 	tools/common/picture.cpp
+	tools/common/planar.cpp
 	tools/common/recorder.cpp)
 target_include_directories(MagnusGameCheck SYSTEM PRIVATE extern/remix)
 target_include_directories(MagnusGameCheck PRIVATE tools)

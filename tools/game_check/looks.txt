@@ -1,0 +1,33 @@
+# Looks that the game check compares in the places it studies. "usual" holds the value every other look goes back to.
+# Magnus sets displayGain and glowFogMax itself, so their usual values are those it sends in that place.
+
+[day]
+usual: rtx.atmosphere.skyIndirectRadianceScale=2.2 | rtx.hostImport.enableDielectricSpecularDirectOnly=True | rtx.hostImport.enableMaterialDielectricSpecular=True | rtx.bloom.enable=False | rtx.bloom.burnIntensity=1 | rtx.pathMaxBounces=2 | rtx.atmosphere.sunIntensity=1.09 | rtx.skyProvider.displayGain=8, 8, 8 | rtx.skyProvider.glowFogMax=0.85 | rtx.enableDirectAlphaBlendShadows=False | rtx.enableIndirectAlphaBlendShadows=False | rtx.atmosphere.cloudShadowStrength=0 | rtx.tonemap.exposureBias=0.2
+deep_shade: rtx.atmosphere.skyIndirectRadianceScale=1.2
+strong_sun: rtx.atmosphere.sunIntensity=1.8
+reflections: rtx.hostImport.enableDielectricSpecularDirectOnly=False
+gloss: rtx.hostImport.enableMaterialDielectricSpecular=False
+bloom: rtx.bloom.enable=True | rtx.bloom.burnIntensity=4
+bounces: rtx.pathMaxBounces=4
+blue_sky: rtx.skyProvider.displayGain=4, 4, 4
+clear_air: rtx.skyProvider.glowFogMax=0.5
+all_shadows: rtx.enableDirectAlphaBlendShadows=True | rtx.enableIndirectAlphaBlendShadows=True | rtx.atmosphere.cloudShadowStrength=1
+rich: rtx.atmosphere.skyIndirectRadianceScale=1.4 | rtx.atmosphere.sunIntensity=1.6 | rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.bloom.enable=True | rtx.bloom.burnIntensity=3 | rtx.pathMaxBounces=4 | rtx.skyProvider.displayGain=5, 5, 5 | rtx.skyProvider.glowFogMax=0.65
+rich_gloss: rtx.atmosphere.skyIndirectRadianceScale=1.4 | rtx.atmosphere.sunIntensity=1.6 | rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.hostImport.enableMaterialDielectricSpecular=False | rtx.bloom.enable=True | rtx.bloom.burnIntensity=3 | rtx.pathMaxBounces=4 | rtx.skyProvider.displayGain=5, 5, 5 | rtx.skyProvider.glowFogMax=0.65
+
+[night]
+usual: rtx.hostImport.enableDielectricSpecularDirectOnly=True | rtx.hostImport.enableMaterialDielectricSpecular=True | rtx.bloom.enable=False | rtx.bloom.burnIntensity=1 | rtx.pathMaxBounces=2 | rtx.hostCalibration.lightsEv=-5.5 | rtx.tonemap.exposureBias=0.2
+gloss: rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.hostImport.enableMaterialDielectricSpecular=False
+lamps: rtx.hostCalibration.lightsEv=-4.5
+rich: rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.bloom.enable=True | rtx.bloom.burnIntensity=3 | rtx.pathMaxBounces=4 | rtx.hostCalibration.lightsEv=-4.5 | rtx.tonemap.exposureBias=0
+
+[room]
+usual: rtx.hostImport.enableDielectricSpecularDirectOnly=True | rtx.hostImport.enableMaterialDielectricSpecular=True | rtx.bloom.enable=False | rtx.bloom.burnIntensity=1 | rtx.pathMaxBounces=2 | rtx.hostCalibration.lightsEv=-5.5 | rtx.hostCalibration.emissiveOffsetEv=5 | rtx.tonemap.exposureBias=0.2 | rtx.tonemap.gameGrade=True
+reflections: rtx.hostImport.enableDielectricSpecularDirectOnly=False
+gloss: rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.hostImport.enableMaterialDielectricSpecular=False
+bloom: rtx.bloom.enable=True | rtx.bloom.burnIntensity=4
+bounces: rtx.pathMaxBounces=4
+lamps: rtx.hostCalibration.lightsEv=-4.5
+flames: rtx.hostCalibration.emissiveOffsetEv=7
+no_grade: rtx.tonemap.gameGrade=False
+rich: rtx.hostImport.enableDielectricSpecularDirectOnly=False | rtx.bloom.enable=True | rtx.bloom.burnIntensity=3 | rtx.pathMaxBounces=4 | rtx.hostCalibration.lightsEv=-4.8 | rtx.hostCalibration.emissiveOffsetEv=6

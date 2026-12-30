@@ -12,16 +12,12 @@ namespace magnus::tools
 	{
 		constexpr std::size_t kLongestQueue = 90;
 
-		// Without the alpha channel, to spare the disk.
-		std::vector<char> Pack(DXGI_FORMAT format, const std::vector<char>& pixels)
+		std::vector<Rgb> DecodeAll(DXGI_FORMAT format, const std::vector<char>& pixels)
 		{
-			std::vector<char> packed;
-			packed.reserve(pixels.size() / 4 * 3);
-			for (std::size_t i = 0; i < pixels.size(); i += 4) {
-				const auto [r, g, b] = Decode(format, reinterpret_cast<const unsigned char*>(pixels.data() + i));
-				packed.insert(packed.end(), { static_cast<char>(r), static_cast<char>(g), static_cast<char>(b) });
-			}
-			return packed;
+			std::vector<Rgb> decoded(pixels.size() / 4);
+			for (std::size_t i = 0; i < decoded.size(); ++i)
+				decoded[i] = Decode(format, reinterpret_cast<const unsigned char*>(pixels.data() + i * 4));
+			return decoded;
 		}
 	}
 
@@ -30,7 +26,7 @@ namespace magnus::tools
 		D3D11_TEXTURE2D_DESC description;
 		example->GetDesc(&description);
 		format_ = description.Format;
-		if (!Readable(format_) || description.SampleDesc.Count != 1)
+		if (!Readable(format_) || description.SampleDesc.Count != 1 || description.Width % 2 != 0 || description.Height % 2 != 0)
 			return;
 		width_ = description.Width;
 		height_ = description.Height;
@@ -49,7 +45,7 @@ namespace magnus::tools
 		file_.open(std::format("{}.{}x{}.raw", path, width_, height_), std::ios::binary);
 		ready_ = file_.is_open();
 		if (ready_)
-			writer_ = std::thread([this] { Write(); });
+			packer_ = std::thread([this] { Pack(); });
 	}
 
 	Recorder::~Recorder()
@@ -63,7 +59,11 @@ namespace magnus::tools
 			done_ = true;
 		}
 		wake_.notify_one();
-		writer_.join();
+		packer_.join();
+		for (const auto& frame : film_) {
+			for (std::size_t i = 0; i < frame.repeats; ++i)
+				file_.write(frame.pixels.data(), static_cast<std::streamsize>(frame.pixels.size()));
+		}
 	}
 
 	void Recorder::Add(ID3D11Texture2D* picture)
@@ -85,7 +85,8 @@ namespace magnus::tools
 		if (repeats == 0 || FAILED(context_->Map(slot.copy.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
 			return;
 		const std::size_t rowSize = std::size_t{ width_ } * 4;
-		Frame             frame{ std::vector<char>(rowSize * height_), repeats };
+		Frame             frame{ SpareBuffer(), repeats };
+		frame.pixels.resize(rowSize * height_);
 		for (UINT y = 0; y < height_; ++y)
 			std::memcpy(frame.pixels.data() + y * rowSize, static_cast<const char*>(mapped.pData) + std::size_t{ y } * mapped.RowPitch, rowSize);
 		context_->Unmap(slot.copy.Get(), 0);
@@ -102,20 +103,29 @@ namespace magnus::tools
 		wake_.notify_one();
 	}
 
-	void Recorder::Write()
+	std::vector<char> Recorder::SpareBuffer()
+	{
+		const std::scoped_lock lock(mutex_);
+		if (spare_.empty())
+			return {};
+		auto buffer = std::move(spare_.back());
+		spare_.pop_back();
+		return buffer;
+	}
+
+	void Recorder::Pack()
 	{
 		std::unique_lock lock(mutex_);
 		while (true) {
 			wake_.wait(lock, [this] { return done_ || !queue_.empty(); });
 			if (queue_.empty())
 				return;
-			const Frame frame = std::move(queue_.front());
+			Frame frame = std::move(queue_.front());
 			queue_.pop_front();
 			lock.unlock();
-			const auto packed = Pack(format_, frame.pixels);
-			for (std::size_t i = 0; i < frame.repeats; ++i)
-				file_.write(packed.data(), static_cast<std::streamsize>(packed.size()));
+			film_.push_back({ ToPlanar(DecodeAll(format_, frame.pixels), width_, height_), frame.repeats });
 			lock.lock();
+			spare_.push_back(std::move(frame.pixels));
 		}
 	}
 }
