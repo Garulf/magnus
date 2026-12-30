@@ -4,9 +4,12 @@
 #include "log.h"
 #include "scene/game.h"
 
+#include <RE/B/BSVolumetricLightingRenderData.h>
 #include <RE/C/Clouds.h>
+#include <RE/M/Misc.h>
 #include <RE/M/Moon.h>
 #include <RE/N/NiDirectionalLight.h>
+#include <RE/S/Setting.h>
 
 #include <algorithm>
 #include <cmath>
@@ -52,6 +55,27 @@ namespace magnus
 		std::string ColorText(Vec3 color)
 		{
 			return std::format("{:.2f}, {:.2f}, {:.2f}", color.x, color.y, color.z);
+		}
+
+		// The game's own setting for its volumetric light. A game without one shows it.
+		bool ShowsSunbeams()
+		{
+			const auto* setting = RE::GetINISetting("bVolumetricLightingEnable:Display");
+			return !setting || setting->GetBool();
+		}
+
+		Vec3 LightOfSun(const RE::Sky& sky)
+		{
+			return sky.sun && sky.sun->light ? game::ToVec3(sky.sun->light->GetLightRuntimeData().diffuse) : Vec3{};
+		}
+
+		Vec3 SunbeamsOf(const RE::Sky& sky)
+		{
+			if (!ShowsSunbeams())
+				return {};
+			const auto& beams = RE::BSVolumetricLightingRenderData::GetCurrentRenderData();
+			const float own = std::clamp(beams.customColor.contribution, 0.0f, 1.0f);
+			return SunbeamsIn(LightOfSun(sky) * (1.0f - own) + game::ToVec3(beams.color) * own, beams.intensity);
 		}
 
 		// The game draws its clouds in layers, each with a colour and a strength. White if it shows none.
@@ -100,10 +124,12 @@ namespace magnus
 			ShowWeather(*sky);
 			if (!interior) {
 				const float night = NightShare(ReadDayTimes(*sky));
-				ShowFog(*sky, night);
-				PaintSky(*sky, night);
+				const Vec3  sunbeams = SunbeamsOf(*sky);
+				ShowFog(*sky, sunbeams);
+				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
-				ColorShade(TintOf(game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient])), 1.0f);
+				const float sunInShade = sun_ ? SunInShade(sun_->elevationDegrees) * (1.0f - night) : 0.0f;
+				ColorShade(TintOf(game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient]) + LightOfSun(*sky) * sunInShade), 1.0f);
 			}
 		}
 	}
@@ -167,7 +193,7 @@ namespace magnus
 		ShowOption("rtx.skyProvider.glowFogMax", "0");
 	}
 
-	void SkyBridge::ShowFog(const RE::Sky& sky, float night)
+	void SkyBridge::ShowFog(const RE::Sky& sky, Vec3 sunbeams)
 	{
 		using Color = RE::TESWeather::ColorTypes;
 		const auto fog = settings_.fog ? MatchFog({ sky.fogNear, sky.fogFar, sky.fogPower, sky.fogClamp }) : std::nullopt;
@@ -177,31 +203,36 @@ namespace magnus
 			HideFog();
 			return;
 		}
+		const auto        glow = SplitGlow({ game::ToVec3(sky.skyColor[Color::kFogFar]) + sunbeams, game::ToVec3(sky.skyColor[Color::kFogNear]) + sunbeams });
 		const std::string prefix = "rtx.skyProvider.glowFog";
-		ShowOption(prefix + "Color", ColorText(game::ToVec3(sky.skyColor[Color::kFogFar])));
-		ShowOption(prefix + "NearColor", ColorText(game::ToVec3(sky.skyColor[Color::kFogNear])));
+		ShowOption(prefix + "Color", ColorText(glow.colors[0]));
+		ShowOption(prefix + "NearColor", ColorText(glow.colors[1]));
 		ShowOption(prefix + "StartMeters", std::format("{:.0f}", fog->start));
 		ShowOption(prefix + "EndMeters", std::format("{:.0f}", fog->end));
 		ShowOption(prefix + "Power", std::format("{:.2f}", fog->power));
-		ShowOption(prefix + "DisplayLevel", std::format("{:.1f}", FogLevel(night)));
+		ShowOption(prefix + "DisplayLevel", std::format("{:.2f}", glow.level));
 		ShowOption(prefix + "CutAtMax", "True");
 		ShowOption(prefix + "DisplayBlend", "True");
 		ShowOption(prefix + "Max", std::format("{:.2f}", fog->max));
 	}
 
-	void SkyBridge::PaintSky(const RE::Sky& sky, float night)
+	void SkyBridge::PaintSky(const RE::Sky& sky, Vec3 sunbeams, float night)
 	{
 		using Color = RE::TESWeather::ColorTypes;
-		const Vec3        horizon = game::ToVec3(sky.skyColor[Color::kHorizon]);
-		const Vec3        middle = game::ToVec3(sky.skyColor[Color::kSkyLower]);
+		const Vec3        horizon = game::ToVec3(sky.skyColor[Color::kHorizon]) + sunbeams;
+		const Vec3        middle = game::ToVec3(sky.skyColor[Color::kSkyLower]) + sunbeams;
+		const auto        paint = SplitGlow({ game::ToVec3(sky.skyColor[Color::kSkyUpper]) + sunbeams, middle, horizon, game::ToVec3(sky.skyColor[Color::kFogFar]) + sunbeams });
 		const std::string prefix = "rtx.skyProvider.palette";
-		ShowOption(prefix + "Zenith", ColorText(game::ToVec3(sky.skyColor[Color::kSkyUpper])));
-		ShowOption(prefix + "Middle", ColorText(middle));
-		ShowOption(prefix + "Horizon", ColorText(horizon));
-		ShowOption(prefix + "Haze", ColorText(game::ToVec3(sky.skyColor[Color::kFogFar])));
+		ShowOption(prefix + "Zenith", ColorText(paint.colors[0]));
+		ShowOption(prefix + "Middle", ColorText(paint.colors[1]));
+		ShowOption(prefix + "Horizon", ColorText(paint.colors[2]));
+		ShowOption(prefix + "Haze", ColorText(paint.colors[3]));
 		ShowOption(prefix + "Clouds", ColorText(ColorOfClouds(sky)));
 		ShowOption(prefix + "Amount", "1");
 		const Vec3 brightest{ std::max(horizon.x, middle.x), std::max(horizon.y, middle.y), std::max(horizon.z, middle.z) };
+		// The limit counts only where the sky is brighter, which the runtime's own noon hardly is.
+		const float gain = std::lerp(2.0f, 1.0f, night);
+		ShowOption("rtx.skyProvider.displayGain", ColorText({ gain, gain, gain }));
 		ShowOption("rtx.skyProvider.displayLimit", std::format("{:.2f}", SkyLimit(brightest, night)));
 	}
 

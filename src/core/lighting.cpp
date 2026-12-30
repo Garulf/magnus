@@ -20,6 +20,11 @@ namespace magnus
 
 		constexpr float kDarkestLight = 1e-5f;
 		constexpr float kStrongestTint = 4.0f;
+
+		float Luminance(Vec3 linear)
+		{
+			return 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
+		}
 	}
 
 	std::optional<SphereEmitter> MatchSphere(const GameLight& light, float intensity)
@@ -77,10 +82,26 @@ namespace magnus
 		return Normalize({ -std::cos(angle), 0.0f, -std::sin(angle) }, kZenith);
 	}
 
+	Vec3 LitWith(Vec3 lamp, Vec3 ambient)
+	{
+		const float own = Luminance(ToLinear(lamp));
+		const float together = Luminance(ToLinear(lamp + ambient));
+		if (!std::isfinite(together) || own <= kDarkestLight || together <= kDarkestLight)
+			return lamp;
+		return (lamp + ambient) * ToDisplay(own / together);
+	}
+
+	float SunInShade(float sunElevationDegrees)
+	{
+		constexpr float kHigh = 60.0f;
+		constexpr float kLow = 30.0f;
+		return sunElevationDegrees > 0.0f ? std::clamp((kHigh - sunElevationDegrees) / (kHigh - kLow), 0.0f, 1.0f) : 0.0f;
+	}
+
 	Vec3 TintOf(Vec3 gameLight)
 	{
 		const Vec3  linear = ToLinear(gameLight);
-		const float luminance = 0.2126f * linear.x + 0.7152f * linear.y + 0.0722f * linear.z;
+		const float luminance = Luminance(linear);
 		if (!std::isfinite(luminance) || luminance <= kDarkestLight)
 			return { 1, 1, 1 };
 		const auto tint = [luminance](float channel) { return std::min(channel / luminance, kStrongestTint); };

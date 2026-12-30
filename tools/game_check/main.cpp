@@ -5,6 +5,7 @@
 
 #include <SKSE/SKSE.h>
 
+#include <RE/B/BSVolumetricLightingRenderData.h>
 #include <RE/C/Console.h>
 #include <RE/I/ImageSpaceManager.h>
 #include <RE/L/LoadingMenu.h>
@@ -169,6 +170,8 @@ namespace
 				sky->currentWeather ? sky->currentWeather->GetFormID() : 0, sky->currentWeatherPct, sky->currentGameHour, sky->fogNear, sky->fogFar,
 				sky->fogPower, sky->fogClamp, color(Color::kFogNear), color(Color::kFogFar), color(Color::kAmbient), color(Color::kSunlight));
 		}
+		const auto& beams = RE::BSVolumetricLightingRenderData::GetCurrentRenderData();
+		spdlog::info("sunbeams: intensity {:.2f}, own colour {} by {:.2f}", beams.intensity, Text(beams.color), beams.customColor.contribution);
 		if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
 			const auto& image = manager->GetImageSpaceData().baseData;
 			spdlog::info("picture: saturation {:.2f}, brightness {:.2f}, contrast {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}) by {:.2f}, adaptation {:.2f}, white {:.2f}, sun {:.2f}, sky {:.2f}",

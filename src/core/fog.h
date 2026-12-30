@@ -3,6 +3,7 @@
 #include "core/geometry.h"
 
 #include <optional>
+#include <vector>
 
 namespace magnus
 {
@@ -26,8 +27,18 @@ namespace magnus
 	// Nothing for a game without fog.
 	std::optional<FogInMeters> MatchFog(const GameFog& fog);
 
-	// How bright white fog is in the exposed picture. The game brightens its dark nights, and their fog with them.
-	float FogLevel(float nightShare);
+	// What the air adds in the game's volumetric light, for the strength that the weather gives it.
+	Vec3 SunbeamsIn(Vec3 sunlight, float strength);
+
+	// Colours together brighter than white, as colours no brighter than white and how many times to brighten them.
+	struct Glow
+	{
+		std::vector<Vec3> colors;
+		float             level{ 1.0f };
+	};
+
+	// Of display colours. The level is in linear light.
+	Glow SplitGlow(std::vector<Vec3> colors);
 
 	// How bright the sky may get in the picture, where the brightest surface is 1, to look like the game's painted sky.
 	// By night it may be as bright as it is, which is 0.

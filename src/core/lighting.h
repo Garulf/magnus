@@ -56,6 +56,12 @@ namespace magnus
 	// goes on below the ground from west to east instead.
 	Vec3 DirectionToSun(const GameSun& sun, const DayTimes& times);
 
+	// The hue a lamp's light has together with the room's own light, which the path tracer leaves out, as bright as the lamp alone.
+	Vec3 LitWith(Vec3 lamp, Vec3 ambient);
+
+	// How much of the shade under a low sun the game lights as if the sun shone there, since no mountain casts a shadow in it.
+	float SunInShade(float sunElevationDegrees);
+
 	// The tint of a light at even brightness, so that it colours another light without dimming it.
 	Vec3 TintOf(Vec3 gameLight);
 

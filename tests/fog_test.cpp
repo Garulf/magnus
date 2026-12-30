@@ -33,16 +33,32 @@ TEST_CASE("weather without fog gives none")
 
 TEST_CASE("the sky is as bright as the game's by day and free by night")
 {
-	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f) == doctest::Approx(1.0f));
-	CHECK(SkyLimit({ 0.5f, 0.5f, 0.5f }, 0.0f) < 0.3f);
+	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f) == doctest::Approx(0.26f));
+	CHECK(SkyLimit({ 0.7f, 0.7f, 0.7f }, 0.0f) < SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f));
 	CHECK(SkyLimit({ 0.5f, 0.5f, 0.5f }, 0.5f) > SkyLimit({ 0.5f, 0.5f, 0.5f }, 0.0f));
 	CHECK(SkyLimit({ 0.5f, 0.5f, 0.5f }, 1.0f) == 0.0f);
 	CHECK(SkyLimit({}, 0.0f) > 0.0f);
 }
 
-TEST_CASE("fog shines more by night")
+TEST_CASE("sunbeams take the colour of the sun and the strength of the weather")
 {
-	CHECK(FogLevel(0.0f) >= 1.0f);
-	CHECK(FogLevel(1.0f) > FogLevel(0.5f));
-	CHECK(FogLevel(7.0f) == FogLevel(1.0f));
+	const Vec3 morning = SunbeamsIn({ 0.8f, 0.6f, 0.5f }, 4.0f);
+	CHECK(morning.x == doctest::Approx(0.64f));
+	CHECK(morning.x / morning.z == doctest::Approx(1.6f));
+	CHECK(SunbeamsIn({ 1.0f, 1.0f, 1.0f }, 0.0f).y == 0.0f);
+	CHECK(SunbeamsIn({ 1.0f, 1.0f, 1.0f }, -3.0f).y == 0.0f);
+	CHECK(SunbeamsIn({ 1.0f, 1.0f, 1.0f }, std::numeric_limits<float>::quiet_NaN()).y == 0.0f);
+}
+
+TEST_CASE("haze brighter than white keeps its hue in the level")
+{
+	const auto dim = SplitGlow({ { 0.2f, 0.4f, 0.5f } });
+	CHECK(dim.level == 1.0f);
+	CHECK(dim.colors[0].z == doctest::Approx(0.5f));
+
+	const auto bright = SplitGlow({ { 1.0f, 2.0f, 0.5f }, { 0.5f, 0.5f, 0.5f } });
+	CHECK(bright.colors[0].y == doctest::Approx(1.0f));
+	CHECK(bright.colors[0].x == doctest::Approx(0.5f));
+	CHECK(bright.colors[1].x == doctest::Approx(0.25f));
+	CHECK(bright.level == doctest::Approx(4.5948f));
 }

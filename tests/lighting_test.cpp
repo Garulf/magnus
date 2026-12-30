@@ -1,3 +1,4 @@
+#include "core/color.h"
 #include "core/lighting.h"
 
 #include <doctest/doctest.h>
@@ -109,4 +110,23 @@ TEST_CASE("the hands keep their own field of view and follow the world's zoom")
 	CHECK(HandsFovDegrees(50.0f, 80.0f, 80.0f) == doctest::Approx(50.0f));
 	CHECK(HandsFovDegrees(90.0f, 90.0f, 60.0f) == doctest::Approx(60.0f));
 	CHECK(HandsFovDegrees(50.0f, 0.0f, 80.0f) == doctest::Approx(50.0f));
+}
+
+TEST_CASE("a lamp takes on the hue of the room's own light and keeps its brightness")
+{
+	const Vec3 lamp{ 0.65f, 0.84f, 0.85f };
+	const Vec3 lit = LitWith(lamp, { 0.22f, 0.21f, 0.19f });
+	CHECK(lit.x / lit.y > lamp.x / lamp.y);
+	const auto luminance = [](Vec3 color) { return Dot(ToLinear(color), { 0.2126f, 0.7152f, 0.0722f }); };
+	CHECK(luminance(lit) == doctest::Approx(luminance(lamp)));
+	CHECK(LitWith(lamp, {}).x == doctest::Approx(lamp.x));
+	CHECK(LitWith({}, { 0.2f, 0.2f, 0.2f }).x == 0.0f);
+}
+
+TEST_CASE("only a low sun reaches into the shade")
+{
+	CHECK(SunInShade(75.0f) == 0.0f);
+	CHECK(SunInShade(45.0f) == doctest::Approx(0.5f));
+	CHECK(SunInShade(10.0f) == 1.0f);
+	CHECK(SunInShade(-5.0f) == 0.0f);
 }
