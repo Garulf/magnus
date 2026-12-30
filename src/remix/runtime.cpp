@@ -99,12 +99,14 @@ namespace magnus
 			blend.textureAlphaOperation = look.vertexAlpha ? kModulate : kSelectFirstArgument;
 			blend.tFactor = 0xFFFFFFFFu;
 			blend.writeMask = kWriteAllChannels;
-			if (look.passesSunlight && !look.alpha.blend && !look.alpha.test) {
+			if (look.passesSunlight && !look.alpha.blend) {
 				blend.alphaBlendEnabled = true;
 				blend.srcColorBlendFactor = blend.srcAlphaBlendFactor = kSourceAlpha;
 				blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = kOneMinusSourceAlpha;
-				blend.textureAlphaArg1Source = kArgumentFactor;
-				blend.textureAlphaOperation = kSelectFirstArgument;
+				if (!look.alpha.test) {
+					blend.textureAlphaArg1Source = kArgumentFactor;
+					blend.textureAlphaOperation = kSelectFirstArgument;
+				}
 			}
 			return blend;
 		}
