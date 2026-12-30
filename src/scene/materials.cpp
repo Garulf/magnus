@@ -25,6 +25,8 @@ namespace magnus
 
 		// The game lets only surfaces with a specular colour shine. All others would show a veil of sky here.
 		constexpr Vec3 kDull{ 0.004f, 0.004f, 0.004f };
+		// Soil that mirrors the sky turns blue in the morning, when the game's is brown.
+		constexpr float kSoilOpenness = 0.05f;
 
 		constexpr std::uint32_t kRed = 0;
 		constexpr std::uint32_t kAlpha = 3;
@@ -150,6 +152,7 @@ namespace magnus
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
 		description.reflectivity = kDull;
+		description.openness = kSoilOpenness;
 		description.albedo = ground.albedo;
 		description.normal = ground.normal;
 		for (const auto layer : layers | std::views::drop(1)) {

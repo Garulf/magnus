@@ -36,6 +36,7 @@ namespace magnus
 		constexpr std::uint32_t kWavesBodySize = offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, inScatterColor) -
 		                                         offsetof(remixapi_MaterialInfoTranslucentAnimatedNormalEXT, bodySize);
 		constexpr std::uint32_t kReflectivityBodySize = 24;
+		constexpr std::uint32_t kCrevicesBodySize = 24;
 		static_assert(kWavesBodySize == 40);
 
 		constexpr float kVerticalFovMin = 1.0f;
@@ -228,6 +229,7 @@ namespace magnus
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
 		hash = HashBytes(&reflectivity, sizeof(reflectivity), hash);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(openness));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
 		for (const auto& covering : coverings) {
@@ -393,6 +395,15 @@ namespace magnus
 		if (description.glossInNormalAlpha)
 			mirror.flags = REMIXAPI_DIELECTRIC_SPECULAR_FLAG_DIRECT_ONLY | REMIXAPI_DIELECTRIC_SPECULAR_FLAG_LEVEL_IN_NORMAL_ALPHA;
 		opaque.pNext = &mirror;
+
+		remixapi_MaterialInfoSpecularOcclusionEXT crevices{};
+		crevices.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_SPECULAR_OCCLUSION_EXT;
+		crevices.pNext = opaque.pNext;
+		crevices.bodySize = kCrevicesBodySize;
+		crevices.revision = 1;
+		crevices.occlusionConstant = description.openness;
+		if (description.openness < 1.0f)
+			opaque.pNext = &crevices;
 
 		remixapi_MaterialInfoTranslucentAnimatedNormalEXT waves{};
 		waves.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_ANIMATED_NORMAL_EXT;
