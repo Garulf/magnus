@@ -216,8 +216,9 @@ namespace magnus
 			HideFog();
 			return;
 		}
-		// A sunbeam needs some depth of air to show, so the thin fog near the eye has none.
-		const auto        glow = SplitGlow({ game::ToVec3(sky.skyColor[Color::kFogFar]) + sunbeams, game::ToVec3(sky.skyColor[Color::kFogNear]) });
+		// A sunbeam needs some depth of air to show, so the thin fog near the eye has less of it.
+		constexpr float   kBeamsNearEye = 0.5f;
+		const auto        glow = SplitGlow({ game::ToVec3(sky.skyColor[Color::kFogFar]) + sunbeams, game::ToVec3(sky.skyColor[Color::kFogNear]) + sunbeams * kBeamsNearEye });
 		const std::string prefix = "rtx.skyProvider.glowFog";
 		ShowOption(prefix + "Color", ColorText(glow.colors[0]));
 		ShowOption(prefix + "NearColor", ColorText(glow.colors[1]));

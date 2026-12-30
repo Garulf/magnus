@@ -34,14 +34,14 @@ namespace magnus
 
 		bool  lights{ true };
 		float lightIntensity{ 1.0f };
-
 		float lightGainByDay{ 6.0f };
+
 		float sunRotationOffset{ 0.0f };
 		bool  closedInteriorsDark{ true };
 		bool  fog{ true };
 
 		float interiorExposure{ -1.9f };
-		float dayExposure{ -0.5f };
+		float dayExposure{ -0.4f };
 		float nightExposure{ 1.65f };
 		bool  grade{ true };
 	};
