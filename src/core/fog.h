@@ -44,5 +44,5 @@ namespace magnus
 	Glow SplitGlow(std::vector<Vec3> colors);
 
 	// How bright the sky may get in the picture, where the brightest surface is 1, to look like the game's painted sky.
-	float SkyLimit(Vec3 brightestSkyColor, float nightShare);
+	float SkyLimit(Vec3 brightestSkyColor);
 }

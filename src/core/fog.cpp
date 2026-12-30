@@ -40,16 +40,13 @@ namespace magnus
 		return { std::move(colors), std::pow(brightest, kDisplayGamma) };
 	}
 
-	float SkyLimit(Vec3 brightestSkyColor, float nightShare)
+	float SkyLimit(Vec3 brightestSkyColor)
 	{
 		constexpr float kDarkest = 0.05f;
-		// The game shows its sky darker than the colours it paints it with, most of all at night.
-		constexpr float kShownByDay = 0.36f;
-		constexpr float kShownAtNight = 0.13f;
+		// Measured in the game's picture at noon, in the morning and at night.
+		constexpr float kShown = 1.3f;
 		const Vec3      linear = ToLinear(brightestSkyColor);
 		const float     brightest = std::max({ linear.x, linear.y, linear.z });
-		if (!std::isfinite(brightest))
-			return kDarkest;
-		return std::max(brightest * std::lerp(kShownByDay, kShownAtNight, std::clamp(nightShare, 0.0f, 1.0f)), kDarkest);
+		return std::isfinite(brightest) ? std::max(brightest * kShown, kDarkest) : kDarkest;
 	}
 }

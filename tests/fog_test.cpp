@@ -31,14 +31,13 @@ TEST_CASE("weather without fog gives none")
 	CHECK_FALSE(MatchFog({ .start = 0.0f, .end = std::numeric_limits<float>::infinity() }));
 }
 
-TEST_CASE("the sky is as bright as the game's, which darkens it at night")
+TEST_CASE("the sky is as bright as the brightest colour the game paints it with")
 {
-	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f) == doctest::Approx(0.36f));
-	CHECK(SkyLimit({ 0.7f, 0.7f, 0.7f }, 0.0f) < SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f));
-	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }, 1.0f) == doctest::Approx(0.13f));
-	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.5f) < SkyLimit({ 1.0f, 0.5f, 0.2f }, 0.0f));
-	CHECK(SkyLimit({ std::numeric_limits<float>::infinity(), 0.0f, 0.0f }, 0.0f) > 0.0f);
-	CHECK(SkyLimit({}, 0.0f) > 0.0f);
+	CHECK(SkyLimit({ 1.0f, 0.5f, 0.2f }) == doctest::Approx(1.3f));
+	CHECK(SkyLimit({ 0.2f, 0.5f, 1.0f }) == doctest::Approx(1.3f));
+	CHECK(SkyLimit({ 0.7f, 0.7f, 0.7f }) < SkyLimit({ 1.0f, 0.5f, 0.2f }));
+	CHECK(SkyLimit({ std::numeric_limits<float>::infinity(), 0.0f, 0.0f }) > 0.0f);
+	CHECK(SkyLimit({}) > 0.0f);
 }
 
 TEST_CASE("sunbeams take the colour of the sun and the strength of the weather")
