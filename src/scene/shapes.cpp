@@ -721,7 +721,7 @@ namespace magnus
 		std::vector<Surface> surfaces;
 		// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
 		// that reaches out of the torch.
-		constexpr float kLitByOwnLamp = 0.04f;
+		constexpr float kLitByOwnLamp = 0.06f;
 		auto            material = MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh, indices);
 		surfaces.push_back({ std::move(indices), std::move(material) });
 		ReportGlow(shape, property);
@@ -778,7 +778,7 @@ namespace magnus
 			return;
 		FillMissingNormals(mesh.vertices, indices);
 
-		constexpr float kAboveSurface = 0.15f;
+		constexpr float kAboveSurface = 0.25f;
 		const char*     name = shape.name.c_str() ? shape.name.c_str() : "";
 		if (IsHotSurface(name))
 			Lift(mesh.vertices, kAboveSurface);
@@ -801,9 +801,9 @@ namespace magnus
 			entry.look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 		// The runtime would keep the holes of the texture where they were when the effect appeared.
 		entry.look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_OPACITY_MICROMAP | CategoryOfEffect(effect, *shape.GetGeometryRuntimeData().shaderProperty);
-		// Without this the runtime fades a particle out where it touches what lies behind it, as embers always do.
+		// The runtime loses particles that lie on a surface, as embers always do. As a plain glowing shape they stay.
 		if (IsHotSurface(name))
-			entry.look.categories |= REMIXAPI_INSTANCE_CATEGORY_BIT_PARTICLE | REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_NO_OFFSET;
+			entry.look.categories &= ~static_cast<remixapi_InstanceCategoryFlags>(REMIXAPI_INSTANCE_CATEGORY_BIT_PARTICLE);
 		entry.look.doubleSided = true;
 		entry.look.vertexColors = true;
 		entry.look.vertexAlpha = true;
