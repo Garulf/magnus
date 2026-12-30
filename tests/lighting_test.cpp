@@ -144,9 +144,13 @@ TEST_CASE("snow on branches tells by the blue in their picture")
 	const Vec3 snowyFir{ 52, 55, 47 };
 	const Vec3 greenFir{ 50, 51, 32 };
 	const Vec3 aspen{ 92, 83, 63 };
+	const Vec3 juniper{ 66, 81, 74 };
+	const Vec3 twigs{ 123, 117, 107 };
 	CHECK(IsSnowy(snowyFir));
 	CHECK_FALSE(IsSnowy(greenFir));
 	CHECK_FALSE(IsSnowy(aspen));
+	CHECK_FALSE(IsSnowy(juniper));
+	CHECK_FALSE(IsSnowy(twigs));
 	CHECK_FALSE(IsSnowy({}));
 }
 

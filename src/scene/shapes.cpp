@@ -505,6 +505,8 @@ namespace magnus
 		auto identity = IdentityOf(shape, property);
 		if (property.flags.any(Flag::kLODLandscape))
 			identity = MixHash(identity, CoverHash(shape, detailed_));
+		if (materials_.IsSnowyTree(property))
+			identity = MixHash(identity, HashText("snowy"));
 		auto* entry = Refresh(shape, identity, skinned, [&](Entry& stale) { Build(stale, property); });
 		if (!entry)
 			return;
@@ -885,10 +887,7 @@ namespace magnus
 			return;
 		const auto& bounds = entry.shape->worldBound;
 		const Vec3  away = game::ToVec3(bounds.center) - eye_;
-		// White needles shine in the game even where their own tree shades them. Only near ones shade the snow below as they should.
-		constexpr float kShadeOfSnowyTree = 0.125f;
-		const float     limit = shadowDistance_ * (materials_.IsSnowyTree(property) ? kShadeOfSnowyTree : 1.0f);
-		const bool      shades = !IsDistantLod(property) && ShadesTheSun(std::sqrt(Dot(away, away)) - bounds.radius, limit, !entry.look.passesSunlight);
+		const bool  shades = !IsDistantLod(property) && ShadesTheSun(std::sqrt(Dot(away, away)) - bounds.radius, shadowDistance_, !entry.look.passesSunlight);
 		if (entry.look.passesSunlight == !shades)
 			return;
 		entry.look.passesSunlight = !shades;

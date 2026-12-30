@@ -145,7 +145,8 @@ namespace magnus
 	bool IsSnowy(Vec3 meanColor)
 	{
 		constexpr float kBlueOfSnow = 0.8f;
-		return meanColor.y > 0.0f && meanColor.z >= meanColor.y * kBlueOfSnow;
+		constexpr float kRedOfSnow = 0.9f;
+		return meanColor.y > meanColor.x && meanColor.x >= meanColor.y * kRedOfSnow && meanColor.z >= meanColor.y * kBlueOfSnow;
 	}
 
 	bool ShadesTheSun(float distance, float limit, bool didBefore)

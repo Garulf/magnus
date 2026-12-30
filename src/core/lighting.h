@@ -93,8 +93,8 @@ namespace magnus
 	// around a leaf by the roll-off of its material.
 	float LightThroughLeaves(float rollOff);
 
-	// Whether a tree carries snow, by the average colour of the picture of its branches. Needles and leaves are greener or
-	// browner than snow.
+	// Whether a tree carries snow, by the average colour of the picture of its branches. Needles and leaves are greener than
+	// snow, and bare twigs are browner.
 	bool IsSnowy(Vec3 meanColor);
 
 	// Whether something this far away keeps the sun off the land. The game draws shadows up to a limit only. Something that

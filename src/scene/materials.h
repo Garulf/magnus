@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -68,7 +69,7 @@ namespace magnus
 
 		ParticlePicture ForParticles(const EffectSource& effect);
 
-		// Trees under snow, which the game's light shines through from all sides. False until their picture is loaded.
+		// Trees under snow, whose white needles light themselves up in the game. False until their picture is loaded.
 		bool IsSnowyTree(const RE::BSLightingShaderProperty& property);
 
 		// Once a frame. Repeats what was painted from the game's textures, which may not have been filled the first time.
@@ -109,6 +110,8 @@ namespace magnus
 		TextureRef  ImportMirroring(const RE::NiSourceTexture* metal, const RE::NiSourceTexture* room, const RE::NiSourceTexture* mask, std::uint32_t channel, float strength);
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
 		TextureRef  ImportSpots(const RE::NiSourceTexture* picture);
+		TextureRef  ImportSnowyBranches(const RE::NiSourceTexture* picture);
+		TextureRef  ImportChanged(const RE::NiSourceTexture* picture, std::string_view change, const TextureBaker::Lookup& lookup);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
 		SettledCover ImportSettled(const LaidOn& laidOn);

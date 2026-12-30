@@ -30,7 +30,7 @@ namespace magnus
 			std::uint32_t bands;
 			std::uint32_t bandHeight;
 			std::uint32_t darkIsClear;
-			std::uint32_t unused;
+			float         gain;
 		};
 		static_assert(sizeof(PaletteInput) % 16 == 0);
 
@@ -174,7 +174,7 @@ cbuffer Lookup : register(b0)
 	uint  bands;
 	uint  bandHeight;
 	uint  darkIsClear;
-	uint  unused;
+	float gain;
 };
 
 [numthreads(8, 8, 1)]
@@ -182,7 +182,7 @@ void main(uint3 id : SV_DispatchThreadID)
 {
 	const float4 grey = mask.Load(int3(id.x, id.y % bandHeight, level));
 	const float  paletteLine = bands > 1 ? (id.y / bandHeight + 0.5) / bands : row;
-	const float3 color = lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, paletteLine), 0).rgb : grey.rgb;
+	const float3 color = saturate(gain * (lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, paletteLine), 0).rgb : grey.rgb));
 	const float  opacity = lookUpOpacity ? palette.SampleLevel(smooth, float2(grey.a, 1), 0).a : grey.a;
 	target[id.xy] = float4(color, darkIsClear ? max(color.r, max(color.g, color.b)) : opacity);
 }
@@ -396,7 +396,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			return nullptr;
 		const Job job{ palette_, { &mask, &palette, nullptr }, picture->Width, picture->Height * lookup.bands, LevelsFor(*picture, lookup.bands) };
 		return Run(*device.Get(), job, [&](UINT level) {
-			return PaletteInput{ lookup.row, level, lookup.color, lookup.opacity, lookup.bands, SizeAt(picture->Height, level), lookup.darkIsClear, {} };
+			return PaletteInput{ lookup.row, level, lookup.color, lookup.opacity, lookup.bands, SizeAt(picture->Height, level), lookup.darkIsClear, lookup.gain };
 		});
 	}
 
@@ -545,7 +545,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		picture.GetDevice(&device);
 		const UINT smallest = description->MipLevels - 1;
 		const Job  job{ palette_, { &picture, nullptr, nullptr }, SizeAt(description->Width, smallest), SizeAt(description->Height, smallest), 1 };
-		const auto mean = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, smallest, false, false, 1, job.height, false, {} }; });
+		const auto mean = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, smallest, false, false, 1, job.height, false, 1.0f }; });
 		return mean ? SmallestTexel(*mean.Get()) : Texel{};
 	}
 

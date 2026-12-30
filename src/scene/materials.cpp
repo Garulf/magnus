@@ -198,7 +198,10 @@ namespace magnus
 		MaterialDescription description;
 		description.litShare = litShare;
 		description.roughness = settings_.roughness;
-		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
+		const auto* picture = material.diffuseTexture.get();
+		description.albedo = IsSkin(material)      ? ImportSkin(material) :
+		                     IsSnowyTree(property) ? ImportSnowyBranches(picture) :
+		                                             Import(picture, TextureUse::kColor);
 		description.normal = property.flags.any(Flag::kModelSpaceNormals) ? ImportRelief(material.normalTexture.get(), surface) :
 		                                                                    Import(material.normalTexture.get(), TextureUse::kNormal);
 		ApplyGloss(description, property, material);
@@ -467,15 +470,27 @@ namespace magnus
 
 	TextureRef MaterialLibrary::ImportSpots(const RE::NiSourceTexture* picture)
 	{
+		return ImportChanged(picture, "spots", { .darkIsClear = true });
+	}
+
+	TextureRef MaterialLibrary::ImportSnowyBranches(const RE::NiSourceTexture* picture)
+	{
+		// The game adds the picture to the light that falls on it, so white needles shine far brighter than dark ones.
+		constexpr float kGain = 1.7f;
+		return ImportChanged(picture, "snowy", { .gain = kGain });
+	}
+
+	TextureRef MaterialLibrary::ImportChanged(const RE::NiSourceTexture* picture, std::string_view change, const TextureBaker::Lookup& lookup)
+	{
 		if (!game::ViewOf(picture))
 			return Import(picture, TextureUse::kColor);
-		const auto key = MixHash(HashText("spots"), IdentityOf(picture));
+		const auto key = MixHash(HashText(change), IdentityOf(picture));
 		if (auto shared = textures_[key].lock())
 			return shared;
 		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { Keep(picture) },
-			[this, picture]() -> TextureBaker::Picture {
+			[this, picture, lookup]() -> TextureBaker::Picture {
 				auto* view = game::ViewOf(picture);
-				return view ? baker_.BakePalette(*view, *view, { .darkIsClear = true }) : nullptr;
+				return view ? baker_.BakePalette(*view, *view, lookup) : nullptr;
 			});
 		return painted ? painted : Import(picture, TextureUse::kColor);
 	}
