@@ -5,6 +5,7 @@
 #include "log.h"
 #include "scene/game.h"
 
+#include <RE/B/BGSDistantTreeBlock.h>
 #include <RE/B/BSShaderManager.h>
 #include <RE/M/Misc.h>
 #include <RE/S/Setting.h>
@@ -65,6 +66,13 @@ namespace magnus
 			if (!buffer.m_data)
 				return {};
 			return { static_cast<const std::uint16_t*>(buffer.m_data), static_cast<std::uint32_t>(buffer.byteWidth) / sizeof(std::uint16_t) };
+		}
+
+		// All distant trees share one picture, which the game may keep beside them.
+		const RE::NiSourceTexture* PictureOf(RE::BSShaderProperty& property, CopiedThing thing)
+		{
+			const auto* own = property.GetBaseTexture();
+			return own || thing != CopiedThing::kDistantTree ? own : static_cast<const RE::NiSourceTexture*>(RE::BGSDistantTreeBlock::GetAtlasTexture().get());
 		}
 
 		std::pair<float, float> BrightnessRange(std::span<const std::uint16_t> halves, std::size_t stride)
@@ -145,12 +153,13 @@ namespace magnus
 		windTimer_ = RE::BSShaderManager::State::GetSingleton().timerValues[kGameTimer];
 	}
 
-	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property)
+	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing)
 	{
+		auto&       property = *shape.GetGeometryRuntimeData().shaderProperty;
 		const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
 		if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
 			return {};
-		const auto material = materials_.ForCopies(property.GetBaseTexture());
+		const auto material = materials_.ForCopies(PictureOf(property, thing));
 		const auto& counts = shape.GetTrishapeRuntimeData();
 		const auto  source = MixHash(HashText("copies"), reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
 		const auto  sized = MixHash(source, (std::uint64_t{ counts.vertexCount } << 32) | counts.triangleCount);
@@ -226,7 +235,7 @@ namespace magnus
 			placed.bend.perHeight, placed.wavePeriod, windStrength_);
 	}
 
-	void CopiesTracker::Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance)
+	void CopiesTracker::ShadeGrass(Vec3 share)
 	{
 		if (!placed.leans)
 			return;
@@ -247,7 +256,7 @@ namespace magnus
 	void CopiesTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, WorkBudget<>& budget)
 	{
 		auto& property = *shape.GetGeometryRuntimeData().shaderProperty;
-		const bool loaded = game::TextureOf(property.GetBaseTexture()) != nullptr;
+		const bool loaded = game::TextureOf(PictureOf(property, thing)) != nullptr;
 		const auto& data = shape.GetMultiStreamTrishapeRuntimeData();
 		const float reach = thing == CopiedThing::kDistantTree ? std::numeric_limits<float>::infinity() : ReachOf(data.renderDistance);
 		for (const auto* group : data.instanceGroups) {

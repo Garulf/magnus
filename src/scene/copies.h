@@ -85,7 +85,7 @@ namespace magnus
 			BladeBend           bend;
 		};
 
-		Tuft    TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property);
+		Tuft    TuftOf(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);
 		void    Show(Placed& placed, bool visible);
 		void    Remove(Placed& placed);
 		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);

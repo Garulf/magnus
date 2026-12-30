@@ -6,6 +6,7 @@
 #include <RE/B/BSMultiStreamInstanceTriShape.h>
 
 #include <RE/B/BGSGrassManager.h>
+#include <RE/B/BGSTerrainManager.h>
 #include <RE/B/BSPortalGraph.h>
 #include <RE/S/SceneGraph.h>
 
@@ -65,6 +66,7 @@ namespace magnus
 				add(world->lodLandRoot);
 				add(world->objLODWaterRoot);
 			}
+			add(RE::BGSTerrainManager::GetTreeNode().get());
 		}
 		return roots;
 	}
