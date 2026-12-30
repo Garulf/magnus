@@ -1,0 +1,11 @@
+#pragma once
+
+#include <string_view>
+
+namespace magnus::version
+{
+	inline constexpr unsigned         kMajor = @PROJECT_VERSION_MAJOR@;
+	inline constexpr unsigned         kMinor = @PROJECT_VERSION_MINOR@;
+	inline constexpr unsigned         kPatch = @PROJECT_VERSION_PATCH@;
+	inline constexpr std::string_view kText = "@PROJECT_VERSION@";
+}

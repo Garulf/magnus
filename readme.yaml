@@ -1,0 +1,5 @@
+project:
+  name: Magnus
+  tagline: Path tracing for Skyrim Special Edition, through the RTX Remix runtime.
+  license: GPL-3.0
+badges: []

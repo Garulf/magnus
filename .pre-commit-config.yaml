@@ -1,0 +1,31 @@
+exclude: ^(extern/|LICENSE$)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-json
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: unit-tests
+        name: unit tests
+        entry: scripts/test.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: readwright-check
+        name: README matches its template
+        entry: readwright check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

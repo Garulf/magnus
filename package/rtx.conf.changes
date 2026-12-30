@@ -1,0 +1,44 @@
+# Applied by scripts/package.py to the rtx.conf that comes with the runtime.
+# "key = value" sets an option, "key =" removes it.
+
+# Fallout 4's color grade and screen effects. The plugin sends Skyrim's own grade.
+rtx.tonemap.gradePreset =
+rtx.tonemap.gameGrade = True
+rtx.postfx.external.effectEnabledStates =
+rtx.postfx.external.runGameDrivenWithPostFxOff =
+
+# Skyrim has no rain wetness from the plugin yet, but leaves and grass that move in the wind.
+rtx.wetness.enable = False
+rtx.windDeform.enable = True
+rtx.windDeform.instanceShear = True
+rtx.rasterParticles.enable = False
+
+# The plugin picks the weather preset itself.
+rtx.weather.followGame = False
+
+# Never add a light the game does not have.
+rtx.fallbackLightMode = 0
+
+# Skyrim's nights are lighter than Fallout 4's, for which the runtime darkens the picture by 3 stops.
+rtx.autoExposure.halo.compensationNightStops = 0
+
+# Skyrim draws flames over its finished picture, so 1 is white on screen whatever the exposure.
+rtx.hostCalibration.emissiveBlendMinDisplayLevel = 1
+rtx.hostCalibration.emissiveBlendDisplayLevel = 1
+rtx.autoExposure.halo.excludeGlowBeforeSurfaces = True
+rtx.hostImport.enableMaterialDielectricSpecular = True
+rtx.hostImport.enableDielectricSpecularDirectOnly = True
+
+# Shade in Skyrim stays readable. The sky's own light lifts it here, in place of the game's even ambient light.
+rtx.atmosphere.skyIndirectRadianceScale = 2.2
+
+# The plugin marks far things as blended, although nothing shows through them, so that the sun shines past far mountains
+# as in the game (DistantShadows in Magnus.ini).
+rtx.enableDirectAlphaBlendShadows = False
+rtx.enableIndirectAlphaBlendShadows = False
+
+# Clouds cast no shadows in Skyrim.
+rtx.atmosphere.cloudShadowStrength = 0
+
+# The second layer of ripples on water is as sharp as the first.
+rtx.translucentMaterial.animatedWaterSecondaryNormalLodBias = 0
