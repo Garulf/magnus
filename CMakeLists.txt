@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(magnus_core STATIC
 	src/core/alpha_state.cpp
+	src/core/cover.cpp
 	src/core/effect.cpp
 	src/core/fog.cpp
 	src/core/gloss.cpp

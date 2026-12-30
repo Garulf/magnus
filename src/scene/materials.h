@@ -70,7 +70,8 @@ namespace magnus
 		TextureRef  ImportMetal(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
-		MaterialRef Share(MaterialDescription description);
+		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
+		MaterialRef  Share(MaterialDescription description);
 
 		Runtime&                                                   runtime_;
 		const Settings&                                            settings_;
@@ -83,6 +84,9 @@ namespace magnus
 	};
 
 	bool IsTerrain(const RE::BSShaderMaterial& material);
+
+	// Moss or snow lies on it.
+	bool IsCovered(const RE::BSLightingShaderProperty& property);
 
 	// Changes with the light of windows, which follows the weather and the hour, and of torches, which the game fades in.
 	std::uint64_t GlowHash(const RE::BSLightingShaderProperty& property);

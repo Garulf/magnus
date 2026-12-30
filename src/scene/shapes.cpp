@@ -620,7 +620,7 @@ namespace magnus
 
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
 		entry.leafy = vertexColors && !entry.skinned && property.flags.any(Flag::kTreeAnim);
-		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || UsesVertexAlpha(property),
+		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || IsCovered(property) || UsesVertexAlpha(property),
 			.hairTint = HairTintOf(*MaterialOf(property)) };
 
 		DecodedMesh   mesh;

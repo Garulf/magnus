@@ -6,6 +6,9 @@
 #include "scene/game.h"
 
 #include <RE/B/BSLightingShaderMaterialEnvmap.h>
+#include <RE/M/Misc.h>
+#include <RE/S/Setting.h>
+#include <RE/S/State.h>
 
 #include <algorithm>
 #include <bit>
@@ -25,7 +28,7 @@ namespace magnus
 
 		// The game lets only surfaces with a specular colour shine. All others would show a veil of sky here.
 		constexpr Vec3 kDull{ 0.004f, 0.004f, 0.004f };
-		// Soil that mirrors the sky turns blue in the morning, when the game's is brown.
+		// The game's soil mirrors nothing, but the runtime gives layered ground a reflectivity of its own.
 		constexpr float kSoilOpenness = 0.05f;
 
 		constexpr std::uint32_t kRed = 0;
@@ -55,6 +58,11 @@ namespace magnus
 	{
 		const auto feature = material.GetFeature();
 		return feature == Feature::kMultiTexLand || feature == Feature::kMultiTexLandLODBlend;
+	}
+
+	bool IsCovered(const RE::BSLightingShaderProperty& property)
+	{
+		return property.flags.any(Flag::kProjectedUV) && !property.flags.any(Flag::kSkinned);
 	}
 
 	std::uint64_t GlowHash(const RE::BSLightingShaderProperty& property)
@@ -106,6 +114,36 @@ namespace magnus
 		return imported;
 	}
 
+	SettledCover MaterialLibrary::ImportSettled(const RE::BSLightingShaderProperty& property)
+	{
+		constexpr float kThickenedFarAway = 2.5f;
+		const auto      setting = [](const char* name) {
+			const auto* found = RE::GetINISetting(name);
+			const float value = found ? found->GetFloat() : 1.0f;
+			return std::isfinite(value) && value > 0.0f ? value : 1.0f;
+		};
+		const auto& numbers = property.projectedUVParams;
+		const auto& color = property.projectedUVColor;
+		const auto* pictures = RE::BSGraphics::State::GetSingleton();
+		const bool  farAway = property.flags.any(Flag::kHDLODObjects);
+
+		SettledCover settled;
+		settled.rule = CoverRuleFrom({ numbers.red, numbers.green, numbers.blue, numbers.alpha });
+		settled.tint = { color.red, color.green, color.blue };
+		settled.albedo = Import(pictures->defaultTextureProjDiffuseMap.get(), TextureUse::kColor);
+		settled.normal = Import(pictures->defaultTextureProjNormalMap.get(), TextureUse::kNormal);
+		settled.detailNormal = Import(pictures->defaultTextureProjNormalDetailMap.get(), TextureUse::kNormal);
+		settled.noise = Import(pictures->defaultTextureProjNoiseMap.get(), TextureUse::kValues);
+		settled.pictureTiling = setting("fProjectedUVDiffuseNormalTilingScale:Display");
+		settled.detailTiling = setting("fProjectedUVNormalDetailTilingScale:Display");
+		settled.heldOffByAlpha = !farAway;
+		settled.thickenedByAlpha = farAway ? kThickenedFarAway : 0.0f;
+		log::debug("cover: colour ({:.2f}, {:.2f}, {:.2f}), from {:.2f}, noise {:.2f}, {:.4f} tiles per unit, pictures {} {} {} {}, tiling {:.2f} {:.2f}",
+			color.red, color.green, color.blue, settled.rule.threshold, settled.rule.noiseAmount, settled.rule.tilesPerUnit, settled.albedo != nullptr,
+			settled.normal != nullptr, settled.detailNormal != nullptr, settled.noise != nullptr, settled.pictureTiling, settled.detailTiling);
+		return settled;
+	}
+
 	MaterialRef MaterialLibrary::Share(MaterialDescription description)
 	{
 		auto& entry = materials_[description.Hash()];
@@ -125,6 +163,8 @@ namespace magnus
 			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
 		ApplyGloss(description, property, material);
 		description.metalMap = ImportMetal(property, material);
+		if (IsCovered(property))
+			description.settled = ImportSettled(property);
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
 

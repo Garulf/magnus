@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/alpha_state.h"
+#include "core/cover.h"
 #include "core/geometry.h"
 #include "core/lighting.h"
 #include "core/mesh_decode.h"
@@ -65,6 +66,23 @@ namespace magnus
 		TextureRef normal;
 	};
 
+	// Settled on the material from above, such as moss or snow. Its pictures lie flat in the world.
+	struct SettledCover
+	{
+		TextureRef albedo;
+		TextureRef normal;
+		TextureRef detailNormal;
+		TextureRef noise;
+		Vec3       tint{ 1.0f, 1.0f, 1.0f };
+		CoverRule  rule{};
+		// How many times the pictures repeat for each time that the noise does.
+		float pictureTiling{ 1.0f };
+		float detailTiling{ 1.0f };
+		// The alpha of the vertex colours keeps it off some parts. For distant things it makes the cover thicker instead.
+		bool  heldOffByAlpha{ false };
+		float thickenedByAlpha{ 0.0f };
+	};
+
 	struct MaterialDescription
 	{
 		TextureRef albedo;
@@ -89,6 +107,7 @@ namespace magnus
 		// Makes the material a clear volume with moving waves, which uses only the normal texture.
 		std::optional<WaterMedium> water{};
 		std::vector<Covering>      coverings{};
+		std::optional<SettledCover> settled{};
 
 		std::uint64_t Hash() const;
 	};
