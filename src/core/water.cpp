@@ -24,7 +24,7 @@ namespace magnus
 		constexpr float kBroadestGlint = 16.0f;
 		constexpr float kFinestGlint = 16384.0f;
 		// The runtime lights the water's colour with the sky alone, the game with sun and sky.
-		constexpr float kSunAndSkyOverSky = 3.0f;
+		constexpr float kSunAndSkyOverSky = 6.0f;
 		constexpr Vec3  kUsualColor{ 0.25f, 0.40f, 0.38f };
 	}
 
