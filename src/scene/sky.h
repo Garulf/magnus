@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 namespace magnus
 {
@@ -25,6 +26,9 @@ namespace magnus
 		void MoveMoon(const RE::Sky& sky);
 		void ShowWeather(const RE::Sky& sky);
 		void ShowFog(const RE::Sky& sky);
+		void HideFog();
+		void PaintSky(const RE::Sky& sky, float night);
+		void ShowOption(const std::string& key, std::string value);
 		void AdjustSky(std::string settings);
 		void EnterPlace(bool interior, bool closed);
 		void Expose(float stops);
@@ -44,5 +48,7 @@ namespace magnus
 		std::optional<float>     exposure_;
 		std::optional<std::string> skySettings_;
 		const char*              weather_{ nullptr };
+
+		std::unordered_map<std::string, std::string> shownOptions_;
 	};
 }

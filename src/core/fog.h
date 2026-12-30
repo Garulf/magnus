@@ -6,7 +6,7 @@
 
 namespace magnus
 {
-	// The game's fog hides max * ((distance - start) / (end - start))^power of what lies behind it.
+	// The game's fog hides ((distance - start) / (end - start))^power of what lies behind it, but never more than max.
 	struct GameFog
 	{
 		float start{ 0.0f };
@@ -15,16 +15,18 @@ namespace magnus
 		float max{ 1.0f };
 	};
 
-	// Even air, described by the distance at which contrast falls to 2 percent and the clear space around the eye.
-	struct Haze
+	struct FogInMeters
 	{
-		float visibilityMeters{ 0.0f };
-		float clearMeters{ 0.0f };
+		float start{ 0.0f };
+		float end{ 0.0f };
+		float power{ 1.0f };
+		float max{ 1.0f };
 	};
 
-	// Agrees with the game's fog where that has risen halfway. Nothing for a game without fog.
-	std::optional<Haze> MatchFog(const GameFog& fog);
+	// Nothing for a game without fog.
+	std::optional<FogInMeters> MatchFog(const GameFog& fog);
 
-	// The colour of haze that looks like the game's fog under a blue sky, its brightest channel at 1.
-	Vec3 FogTint(Vec3 fogColor);
+	// How bright the sky may get in the picture, where the brightest surface is 1, to look like the game's painted sky.
+	// By night it may be as bright as it is, which is 0.
+	float SkyLimit(Vec3 brightestSkyColor, float nightShare);
 }
