@@ -41,7 +41,7 @@ namespace magnus
 		bool  fog{ true };
 
 		float interiorExposure{ -1.9f };
-		float dayExposure{ -0.25f };
+		float dayExposure{ -0.35f };
 		float nightExposure{ 1.9f };
 		bool  grade{ true };
 	};
