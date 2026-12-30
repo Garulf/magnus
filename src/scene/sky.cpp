@@ -34,6 +34,8 @@ namespace magnus
 		constexpr float       kSunIsGone = -18.0f;
 		constexpr const char* kNoSun = "sunIlluminance*=0, 0, 0;";
 
+		constexpr const char* kClearWeather = "Clear";
+
 		DayTimes ReadDayTimes(RE::Sky& sky)
 		{
 			return {
@@ -48,13 +50,13 @@ namespace magnus
 		{
 			using Flag = RE::TESWeather::WeatherDataFlag;
 			if (!weather)
-				return "Clear";
+				return kClearWeather;
 			const auto& flags = weather->data.flags;
 			if (flags.any(Flag::kRainy))
 				return "Storm";
 			if (flags.any(Flag::kSnow, Flag::kCloudy))
 				return "Overcast";
-			return "Clear";
+			return kClearWeather;
 		}
 
 		std::string ColorText(Vec3 color)
@@ -176,7 +178,9 @@ namespace magnus
 				ShowFog(*sky, sunbeams);
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
-				HoldExposure(sun_ && settings_.steadyExposure ? ExposureUnder(sun_->elevationDegrees, daylight_) : HeldExposure{});
+				// Clouds dim the runtime's light by another amount than the game's, so under them the picture decides.
+				const bool sunshine = sun_ && settings_.steadyExposure && weather_ == kClearWeather;
+				LimitExposure(sunshine ? ExposureUnder(sun_->elevationDegrees, daylight_) : ExposureRange{});
 				const float sunInShade = sun_ && settings_.distantShadows ? SunInShade(sun_->elevationDegrees) * daylight_ : 0.0f;
 				ColorShade(TintOf(LightOfShade(*sky) + LightOfSun(*sky) * sunInShade), 1.0f);
 			}
@@ -193,7 +197,7 @@ namespace magnus
 		if (interior) {
 			AdjustSky(closed ? kNoDaylight : "");
 			Expose(settings_.interiorExposure);
-			HoldExposure({});
+			LimitExposure({});
 			ColorShade({ 1, 1, 1 }, 0.0f);
 			HideFog();
 		}
@@ -209,16 +213,14 @@ namespace magnus
 		exposure_ = stops;
 	}
 
-	void SkyBridge::HoldExposure(HeldExposure held)
+	void SkyBridge::LimitExposure(ExposureRange range)
 	{
-		// How many stops a view may still brighten or darken it.
-		constexpr float kLeeway = 0.3f;
-		auto            text = std::format("{:.2f} {:.2f} {:.1f}", held.share, held.stops, kLeeway);
-		if (heldExposure_ == text)
+		auto text = std::format("{:.2f} {:.2f}", range.low, range.high);
+		if (exposureRange_ == text)
 			return;
-		runtime_.SetGameValue("__sky.openExposure", text.c_str());
-		log::debug("exposure held {}", text);
-		heldExposure_ = std::move(text);
+		runtime_.SetGameValue("__sky.exposureRange", text.c_str());
+		log::debug("exposure from {}", text);
+		exposureRange_ = std::move(text);
 	}
 
 	void SkyBridge::ColorShade(Vec3 tint, float amount)
@@ -297,7 +299,7 @@ namespace magnus
 		ShowOption(prefix + "Amount", "1");
 		const Vec3 brightest{ std::max(horizon.x, middle.x), std::max(horizon.y, middle.y), std::max(horizon.z, middle.z) };
 		// The limit counts only where the sky is brighter, which the runtime's own hardly is.
-		const float gain = std::lerp(4.0f, 2.0f, night);
+		const float gain = std::lerp(8.0f, 2.0f, night);
 		ShowOption("rtx.skyProvider.displayGain", ColorText({ gain, gain, gain }));
 		ShowOption("rtx.skyProvider.displayLimit", std::format("{:.2f}", SkyLimit(brightest)));
 		// Or the brighter sky would whiten near things too. At night it would dim the glow of lamps.

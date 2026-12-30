@@ -41,7 +41,7 @@ namespace magnus
 		void AdjustSky(std::string settings);
 		void EnterPlace(bool interior, bool closed);
 		void Expose(float stops);
-		void HoldExposure(HeldExposure held);
+		void LimitExposure(ExposureRange range);
 		void ColorShade(Vec3 tint, float amount);
 
 		Runtime&                 runtime_;
@@ -57,7 +57,7 @@ namespace magnus
 		std::optional<Vec3>      shadeTint_;
 		float                    shadeAmount_{ 0.0f };
 		std::optional<float>     exposure_;
-		std::string              heldExposure_;
+		std::string              exposureRange_;
 		float                    daylight_{ 0.0f };
 		Vec3                     shareOfGrass_{ 1.0f, 1.0f, 1.0f };
 		std::optional<std::string> skySettings_;
