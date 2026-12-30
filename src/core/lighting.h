@@ -65,6 +65,10 @@ namespace magnus
 	// How much of the shade under a low sun the game lights as if the sun shone there, since no mountain casts a shadow in it.
 	float SunInShade(float sunElevationDegrees);
 
+	// Whether something this far away keeps the sun off the land. The game draws shadows up to a limit only. Something that
+	// moves back and forth across it does not flicker.
+	bool ShadesTheSun(float distance, float limit, bool didBefore);
+
 	// The tint of a light at even brightness, so that it colours another light without dimming it.
 	Vec3 TintOf(Vec3 gameLight);
 

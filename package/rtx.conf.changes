@@ -32,7 +32,10 @@ rtx.hostImport.enableDielectricSpecularDirectOnly = True
 # Shade in Skyrim stays readable. The sky's own light lifts it here, in place of the game's even ambient light.
 rtx.atmosphere.skyIndirectRadianceScale = 2.2
 
-# The plugin marks distant land as blended, although nothing shows through it, so that the sun shines past far mountains
+# The plugin marks far things as blended, although nothing shows through them, so that the sun shines past far mountains
 # as in the game (DistantShadows in Magnus.ini).
 rtx.enableDirectAlphaBlendShadows = False
 rtx.enableIndirectAlphaBlendShadows = False
+
+# Clouds cast no shadows in Skyrim.
+rtx.atmosphere.cloudShadowStrength = 0

@@ -238,6 +238,7 @@ namespace magnus
 			std::span<const Affine> copies);
 		// The look and the transform are what the instance was last given.
 		void           FlutterRetained(RetainedHandle handle, const LeafFlutter& flutter, const Mesh& mesh, const Affine& transform, const InstanceLook& look);
+		void           RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look);
 		void           DestroyRetained(RetainedHandle handle);
 		void           MoveRetained(RetainedHandle handle, const Affine& transform);
 		void           ShowRetained(RetainedHandle handle, bool visible);

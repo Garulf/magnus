@@ -592,6 +592,13 @@ namespace magnus
 		exports_.describeRetained(handle, &info);
 	}
 
+	void Runtime::RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	{
+		auto       blend = DescribeBlend(look);
+		const auto info = DescribeInstance(mesh, transform, look, &blend);
+		exports_.describeRetained(handle, &info);
+	}
+
 	void Runtime::DestroyRetained(RetainedHandle handle)
 	{
 		std::erase_if(retainedUpdates_, [handle](const auto& update) { return update.handle == handle; });

@@ -117,6 +117,7 @@ namespace magnus
 		void   Animate(Entry& entry, const EffectSource& effect);
 		void Release(Entry& entry);
 		void AdvanceWind();
+		void LetSunPass(Entry& entry, const RE::BSLightingShaderProperty& property);
 		void Place(Entry& entry);
 		void Flutter(Entry& entry, const RE::BSLightingShaderProperty& property);
 		void DrawSkinned(const Entry& entry, Vec3 origin);
@@ -147,6 +148,7 @@ namespace magnus
 		std::vector<Affine>                                   pose_;
 		std::unordered_set<const RE::BSTriShape*>             reported_;
 		Vec3                                                  eye_{};
+		float                                                 shadowDistance_{ 0.0f };
 		float                                                 windMagnitude_{ 0.0f };
 		std::chrono::duration<float>                          windTime_{};
 		Clock::time_point                                     lastUpdate_{ Clock::now() };

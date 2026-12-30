@@ -138,3 +138,11 @@ TEST_CASE("only a low sun reaches into the shade")
 	CHECK(SunInShade(10.0f) == 1.0f);
 	CHECK(SunInShade(-5.0f) == 0.0f);
 }
+
+TEST_CASE("what lies beyond the game's shadows lets the sun pass, without flickering at the limit")
+{
+	CHECK(ShadesTheSun(-100.0f, 8000.0f, false));
+	CHECK_FALSE(ShadesTheSun(8100.0f, 8000.0f, false));
+	CHECK(ShadesTheSun(8100.0f, 8000.0f, true));
+	CHECK_FALSE(ShadesTheSun(8500.0f, 8000.0f, true));
+}

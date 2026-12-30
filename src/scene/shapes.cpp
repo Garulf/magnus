@@ -1,11 +1,14 @@
 #include "scene/shapes.h"
 
 #include "core/hash.h"
+#include "core/lighting.h"
 #include "log.h"
 #include "scene/game.h"
 
 #include <RE/B/BSLeafAnimNode.h>
 #include <RE/B/BSLightingShaderMaterialHairTint.h>
+#include <RE/M/Misc.h>
+#include <RE/S/Setting.h>
 #include <RE/U/UI.h>
 
 #include <algorithm>
@@ -309,6 +312,13 @@ namespace magnus
 			return look;
 		}
 
+		float GameShadowDistance()
+		{
+			constexpr float kUsual = 8000.0f;
+			static const auto* setting = RE::GetINISetting("fShadowDistance:Display");
+			return setting ? setting->GetFloat() : kUsual;
+		}
+
 		// Nobody sees a far waterfall miss a frame, and there can be hundreds of them.
 		std::uint64_t FramesBetweenMoves(const RE::BSTriShape& shape, Vec3 eye)
 		{
@@ -363,6 +373,7 @@ namespace magnus
 			detailed_ = now;
 			log::debug("detailed land around ({:.0f}, {:.0f}), {:.0f} to each side", now.centerX, now.centerY, now.halfSize);
 		}
+		shadowDistance_ = GameShadowDistance();
 		if (auto* scene = game::WorldScene())
 			windMagnitude_ = scene->GetWindMagnitude();
 		AdvanceWind();
@@ -470,6 +481,7 @@ namespace magnus
 		if (entry->skinned)
 			skinnedNow_.push_back(entry);
 		else {
+			LetSunPass(*entry, property);
 			Place(*entry);
 			Flutter(*entry, property);
 		}
@@ -653,7 +665,6 @@ namespace magnus
 		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, mesh) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
-		entry.look.passesSunlight = !settings_.distantShadows && IsDistantLod(property);
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 			return;
@@ -789,6 +800,20 @@ namespace magnus
 			runtime_.ShowRetained(entry.retained, true);
 			entry.visible = true;
 		}
+	}
+
+	void ShapeTracker::LetSunPass(Entry& entry, const RE::BSLightingShaderProperty& property)
+	{
+		if (settings_.distantShadows)
+			return;
+		const auto& bounds = entry.shape->worldBound;
+		const Vec3  away = game::ToVec3(bounds.center) - eye_;
+		const bool  shades = !IsDistantLod(property) && ShadesTheSun(std::sqrt(Dot(away, away)) - bounds.radius, shadowDistance_, !entry.look.passesSunlight);
+		if (entry.look.passesSunlight == !shades)
+			return;
+		entry.look.passesSunlight = !shades;
+		if (entry.retained)
+			runtime_.RestyleRetained(entry.retained, *entry.mesh, entry.transform, entry.look);
 	}
 
 	void ShapeTracker::AdvanceWind()

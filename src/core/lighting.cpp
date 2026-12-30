@@ -103,6 +103,12 @@ namespace magnus
 		return sunElevationDegrees > 0.0f ? std::clamp((kHigh - sunElevationDegrees) / (kHigh - kLow), 0.0f, 1.0f) : 0.0f;
 	}
 
+	bool ShadesTheSun(float distance, float limit, bool didBefore)
+	{
+		constexpr float kSlack = 0.05f;
+		return distance < limit * (didBefore ? 1.0f + kSlack : 1.0f);
+	}
+
 	Vec3 TintOf(Vec3 gameLight)
 	{
 		const Vec3  linear = ToLinear(gameLight);
