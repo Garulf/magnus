@@ -66,10 +66,10 @@ namespace magnus
 			return style.frames[std::min(played, count - 1)];
 		}
 
-		float IntoBand(float v, float red, std::uint32_t bands)
+		float IntoBand(float v, float line, std::uint32_t bands)
 		{
 			const auto count = static_cast<float>(bands);
-			const auto band = std::clamp(std::floor(red * count), 0.0f, count - 1.0f);
+			const auto band = std::clamp(std::floor(line * count), 0.0f, count - 1.0f);
 			return (band + std::clamp(v, kBandMargin, 1.0f - kBandMargin)) / count;
 		}
 	}
@@ -86,8 +86,10 @@ namespace magnus
 
 			const bool  banded = style.paletteBands > 1;
 			const float red = particle.color[0] * style.tint[0];
-			const auto  color = banded ? 0x00FFFFFFu :
-			                             ToByte(red) << 16 | ToByte(particle.color[1] * style.tint[1]) << 8 | ToByte(particle.color[2] * style.tint[2]);
+			const bool  dissolves = banded && style.bandsByOpacity;
+			const auto  shown = dissolves ? 0xFFu : ToByte(opacity);
+			const auto  color = style.colorFromPalette ? 0x00FFFFFFu :
+			                                             ToByte(red) << 16 | ToByte(particle.color[1] * style.tint[1]) << 8 | ToByte(particle.color[2] * style.tint[2]);
 			const auto [right, up] = AxesOf(particle, style, view);
 			const auto frame = FrameOf(particle, style);
 			const float halfWidth = particle.halfSize * AspectOf(particle, style);
@@ -95,7 +97,7 @@ namespace magnus
 				const Vec3  place = particle.position + right * (corner[0] * halfWidth) + up * (corner[1] * particle.halfSize);
 				const float u = frame[0] + frame[1] * (corner[0] + 1.0f) / 2.0f;
 				const float v = frame[2] + frame[3] * (1.0f - corner[1]) / 2.0f;
-				out.push_back({ { place.x, place.y, place.z }, { u, banded ? IntoBand(v, red, style.paletteBands) : v }, ToByte(opacity) << 24 | color });
+				out.push_back({ { place.x, place.y, place.z }, { u, banded ? IntoBand(v, dissolves ? opacity : red, style.paletteBands) : v }, shown << 24 | color });
 			}
 		}
 	}

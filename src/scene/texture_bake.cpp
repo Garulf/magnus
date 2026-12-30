@@ -31,6 +31,9 @@ namespace magnus
 			std::uint32_t bandHeight;
 			std::uint32_t darkIsClear;
 			float         gain;
+			float         opacityRow{ 1.0f };
+			std::uint32_t bandsByOpacity{ 0 };
+			std::uint32_t unused[2]{};
 		};
 		static_assert(sizeof(PaletteInput) % 16 == 0);
 
@@ -208,15 +211,19 @@ cbuffer Lookup : register(b0)
 	uint  bandHeight;
 	uint  darkIsClear;
 	float gain;
+	float opacityRow;
+	uint  bandsByOpacity;
 };
 
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
 	const float4 grey = mask.Load(int3(id.x, id.y % bandHeight, level));
-	const float  paletteLine = bands > 1 ? (id.y / bandHeight + 0.5) / bands : row;
-	const float3 color = saturate(gain * (lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, paletteLine), 0).rgb : grey.rgb));
-	const float  opacity = lookUpOpacity ? palette.SampleLevel(smooth, float2(grey.a, 1), 0).a : grey.a;
+	const float  bandLine = (id.y / bandHeight + 0.5) / bands;
+	const float  colorLine = bands > 1 && !bandsByOpacity ? bandLine : row;
+	const float  opacityLine = bands > 1 && bandsByOpacity ? bandLine : opacityRow;
+	const float3 color = saturate(gain * (lookUpColor ? palette.SampleLevel(smooth, float2(grey.g, colorLine), 0).rgb : grey.rgb));
+	const float  opacity = lookUpOpacity ? palette.SampleLevel(smooth, float2(grey.a, opacityLine), 0).a : grey.a;
 	target[id.xy] = float4(color, darkIsClear ? max(color.r, max(color.g, color.b)) : opacity);
 }
 )";
@@ -429,7 +436,7 @@ void main(uint3 id : SV_DispatchThreadID)
 			return nullptr;
 		const Job job{ palette_, { &mask, &palette, nullptr }, picture->Width, picture->Height * lookup.bands, LevelsFor(*picture, lookup.bands) };
 		return Run(*device.Get(), job, [&](UINT level) {
-			return PaletteInput{ lookup.row, level, lookup.color, lookup.opacity, lookup.bands, SizeAt(picture->Height, level), lookup.darkIsClear, lookup.gain };
+			return PaletteInput{ lookup.row, level, lookup.color, lookup.opacity, lookup.bands, SizeAt(picture->Height, level), lookup.darkIsClear, lookup.gain, lookup.opacityRow, lookup.bandsByOpacity };
 		});
 	}
 

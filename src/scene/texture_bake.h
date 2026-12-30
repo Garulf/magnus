@@ -32,6 +32,10 @@ namespace magnus
 			bool  darkIsClear{ false };
 			// Brightens the colours, as shown.
 			float gain{ 1.0f };
+			// Which line of the palette gives the opacity. The bands take lines of their own instead of this one where they
+			// are for opacity, and then all have the colours of `row`.
+			float opacityRow{ 1.0f };
+			bool  bandsByOpacity{ false };
 		};
 
 		// The colour of a body, or the pictures of a face's make-up, scars and wrinkles. Missing pictures change nothing.

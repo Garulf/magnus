@@ -42,6 +42,14 @@ namespace magnus
 			return style;
 		}
 
+		float MeanRed(std::span<const Particle> particles)
+		{
+			float sum = 0.0f;
+			for (const auto& particle : particles)
+				sum += particle.color[0];
+			return particles.empty() ? 1.0f : sum / static_cast<float>(particles.size());
+		}
+
 		std::optional<bool> IsAdditive(const RE::NiParticles& system)
 		{
 			constexpr std::uint32_t kZero = 0;
@@ -74,20 +82,20 @@ namespace magnus
 		std::erase_if(systems_, [this](const auto& system) { return frame_ - system.second.lastSeen > kForgetAfterFrames; });
 	}
 
-	const ParticlePicture& ParticleDrawer::PictureOf(const RE::NiParticles& system, const EffectSource& effect)
+	const ParticlePicture& ParticleDrawer::PictureOf(const RE::NiParticles& system, const EffectSource& effect, float red)
 	{
 		auto [found, isNew] = systems_.try_emplace(&system);
 		auto& entry = found->second;
 		entry.lastSeen = frame_;
 		if (const auto identity = effect.Identity(); isNew || entry.identity != identity) {
 			entry.identity = identity;
-			entry.picture = materials_.ForParticles(effect);
+			entry.picture = materials_.ForParticles(effect, red);
 			if (settings_.verboseLog) {
 				const auto& bound = system.worldBound;
 				const auto* alpha = system.GetGeometryRuntimeData().alphaProperty.get();
-				log::debug("particles '{}' at ({:.0f}, {:.0f}, {:.0f}) radius {:.0f}: picture {}, palette {}, bands {}, brightness {:.2f}, lit {:.2f}, alpha state {:#x}, flags {:#x}",
+				log::debug("particles '{}' at ({:.0f}, {:.0f}, {:.0f}) radius {:.0f}: picture {}, palette {}, bands {}{}, brightness {:.2f}, lit {:.2f}, alpha state {:#x}, flags {:#x}",
 					system.name.c_str() ? system.name.c_str() : "", bound.center.x, bound.center.y, bound.center.z, bound.radius,
-					game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), entry.picture.bands, effect.Brightness(), effect.LitShare(),
+					game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), entry.picture.bands, entry.picture.bandsByOpacity ? " of opacity" : "", effect.Brightness(), effect.LitShare(),
 					alpha ? alpha->alphaFlags : 0, system.GetGeometryRuntimeData().shaderProperty->flags.underlying());
 			}
 		}
@@ -133,7 +141,9 @@ namespace magnus
 		const EffectSource effect(*property);
 		if (effect.Has(Flag::kRefraction))
 			return;
-		const auto& picture = PictureOf(system, effect);
+		const auto world = game::ToGameTransform(system.world);
+		Gather(*data, world, world.scale, origin);
+		const auto& picture = PictureOf(system, effect, MeanRed(particles_));
 		if (!picture.texture)
 			return;
 
@@ -141,10 +151,11 @@ namespace magnus
 		auto       style = StyleOf(*data, state);
 		if (picture.bands > 1) {
 			style.paletteBands = picture.bands;
-			style.tint[0] = effect.PaletteRed();
+			style.bandsByOpacity = picture.bandsByOpacity;
+			style.colorFromPalette = effect.Has(Flag::kGrayscaleToPaletteColor);
+			if (style.colorFromPalette)
+				style.tint[0] = effect.PaletteRed();
 		}
-		const auto world = game::ToGameTransform(system.world);
-		Gather(*data, world, world.scale, origin);
 		vertices_.clear();
 		AppendParticles(particles_, style, view, vertices_);
 

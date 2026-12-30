@@ -50,6 +50,23 @@ namespace magnus
 		return std::lerp(startOpacity, stopOpacity, share * share * (3.0f - 2.0f * share));
 	}
 
+	float OpacityLineOf(std::span<const SceneVertex> vertices, const EffectState& state)
+	{
+		constexpr float kSteps = 16.0f;
+		// An effect that is just appearing will not stay as faint as it is now.
+		constexpr float kFaintest = 0.5f;
+		float           sum = 0.0f;
+		float           seen = 0.0f;
+		for (const auto& vertex : vertices) {
+			const float opacity = static_cast<float>(vertex.color >> 24) / 255.0f;
+			sum += opacity;
+			seen += opacity > 0.0f ? 1.0f : 0.0f;
+		}
+		const float own = seen > 0.0f ? sum / seen : 1.0f;
+		const float facing = state.falloff ? std::max(state.falloff->At(1.0f), state.falloff->At(0.0f)) : 1.0f;
+		return std::clamp(std::round(own * facing * std::max(state.opacity, kFaintest) * kSteps), 1.0f, kSteps) / kSteps;
+	}
+
 	void AnimateEffect(std::span<const SceneVertex> rest, const EffectState& state, Vec3 eye, std::span<SceneVertex> out)
 	{
 		for (std::size_t i = 0; i < rest.size(); ++i) {

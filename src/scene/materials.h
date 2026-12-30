@@ -25,6 +25,8 @@ namespace magnus
 		TextureRef texture;
 		// How many lines of a palette the texture holds on top of each other.
 		std::uint32_t bands{ 0 };
+		// Whether those lines are for opacity instead of colour.
+		bool bandsByOpacity{ false };
 	};
 
 	// A second material that the game draws over a shape's own where it faces up, such as the moss of the forest.
@@ -60,14 +62,14 @@ namespace magnus
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material, float current);
 
 		// The red of the vertex colours picks the line of the palette.
-		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
+		MaterialRef ForEffect(const EffectSource& effect, float vertexRed, float opacityLine);
 
 		// Glowing spots, solid where the effect's picture is bright and see-through elsewhere.
 		MaterialRef ForEmbers(const EffectSource& effect);
 
 		MaterialRef ForCopies(const RE::NiSourceTexture* picture);
 
-		ParticlePicture ForParticles(const EffectSource& effect);
+		ParticlePicture ForParticles(const EffectSource& effect, float particleRed);
 
 		// Trees under snow, whose white needles light themselves up in the game. False until their picture is loaded.
 		bool IsSnowyTree(const RE::BSLightingShaderProperty& property);
@@ -112,7 +114,7 @@ namespace magnus
 		TextureRef  ImportSpots(const RE::NiSourceTexture* picture);
 		TextureRef  ImportSnowyBranches(const RE::NiSourceTexture* picture);
 		TextureRef  ImportChanged(const RE::NiSourceTexture* picture, std::string_view change, const TextureBaker::Lookup& lookup);
-		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
+		TextureRef  ImportThroughPalette(const EffectSource& effect, const TextureBaker::Lookup& lookup);
 		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
 		SettledCover ImportSettled(const LaidOn& laidOn);
 		MaterialRef  Share(MaterialDescription description);

@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <array>
 #include <limits>
 
 using namespace magnus;
@@ -96,4 +97,13 @@ TEST_CASE("cards that only stand in for light are told from fire")
 	CHECK_FALSE(OnlyFakesLight("GlowAddMesh", "textures\\effects\\GlowSoft01.dds", true, true));
 	CHECK_FALSE(OnlyFakesLight("glow", "textures\\effects\\embers.dds", false, false));
 	CHECK_FALSE(OnlyFakesLight("Flames:0", "textures\\effects\\fxfiretile01.dds", true, true));
+}
+
+TEST_CASE("a palette shows how far an effect has dissolved, without the corners that are not there at all")
+{
+	const std::array<SceneVertex, 3> vertices{ VertexFacing({ 0, 0, 1 }, 0x80FFFFFFu), VertexFacing({ 0, 0, 1 }, 0x80FFFFFFu), VertexFacing({ 0, 0, 1 }, 0x00FFFFFFu) };
+	CHECK(OpacityLineOf(vertices, {}) == 0.5f);
+	CHECK(OpacityLineOf(vertices, { .falloff = Falloff{ 1.0f, 0.0f, 0.5f, 0.0f } }) == 0.25f);
+	CHECK(OpacityLineOf(vertices, { .opacity = 0.0f }) == 0.25f);
+	CHECK(OpacityLineOf({}, {}) == 1.0f);
 }

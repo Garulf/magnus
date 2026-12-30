@@ -52,9 +52,12 @@ namespace magnus
 		std::span<const SheetFrame> frames{};
 		std::array<float, 2>        textureOffset{ 0.0f, 0.0f };
 		std::array<float, 2>        textureScale{ 1.0f, 1.0f };
-		// With 2 or more the texture holds that many copies on top of each other, each coloured by another line of a
-		// palette, and the red of the particle picks one.
+		// With 2 or more the texture holds that many copies on top of each other, each made with another line of a palette.
+		// The red of the particle picks one, or its opacity where the palette says how the picture dissolves.
 		std::uint32_t paletteBands{ 0 };
+		bool          bandsByOpacity{ false };
+		// The texture has the final colours, so the particle adds none.
+		bool colorFromPalette{ false };
 	};
 
 	struct ViewAxes

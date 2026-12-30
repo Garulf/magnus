@@ -36,7 +36,7 @@ namespace magnus
 			ParticlePicture picture;
 		};
 
-		const ParticlePicture& PictureOf(const RE::NiParticles& system, const EffectSource& effect);
+		const ParticlePicture& PictureOf(const RE::NiParticles& system, const EffectSource& effect, float red);
 		void                   Gather(const RE::NiPSysData& data, const GameTransform& world, float sizeScale, Vec3 origin);
 
 		Runtime&                                          runtime_;

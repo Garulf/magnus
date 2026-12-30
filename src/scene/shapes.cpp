@@ -810,16 +810,17 @@ namespace magnus
 			Lift(mesh.vertices, kAboveSurface);
 
 		const float          red = MeanRed(mesh.vertices);
+		const float          opacityLine = effect.DissolvesByPalette() ? OpacityLineOf(mesh.vertices, effect.Now()) : 1.0f;
 		std::vector<Surface> surfaces;
-		surfaces.push_back({ std::move(indices), embers ? materials_.ForEmbers(effect) : materials_.ForEffect(effect, red) });
+		surfaces.push_back({ std::move(indices), embers ? materials_.ForEmbers(effect) : materials_.ForEffect(effect, red, opacityLine) });
 		if (effect.Has(Flag::kGrayscaleToPaletteColor)) {
 			for (auto& vertex : mesh.vertices)
 				vertex.color |= 0x00FFFFFFu;
 		}
 		if (settings_.verboseLog) {
 			const auto now = effect.Now();
-			log::debug("effect '{}': picture {}, palette {}, line {:.2f}, brightness {:.2f}, lit {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}), opacity {:.2f} facing, {:.2f} aside, texture at ({:.2f}, {:.2f})",
-				name, game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), effect.PaletteRow(red),
+			log::debug("effect '{}': picture {}, palette {}, line {:.2f}, dissolved to {:.2f}, brightness {:.2f}, lit {:.2f}, tint ({:.2f}, {:.2f}, {:.2f}), opacity {:.2f} facing, {:.2f} aside, texture at ({:.2f}, {:.2f})",
+				name, game::NameOf(effect.Picture()), game::NameOf(effect.Palette()), effect.PaletteRow(red), opacityLine,
 				effect.Brightness(), effect.LitShare(), now.tint.x, now.tint.y, now.tint.z, now.opacity * (now.falloff ? now.falloff->At(1.0f) : 1.0f), now.opacity * (now.falloff ? now.falloff->At(0.0f) : 1.0f), now.textureOffset[0], now.textureOffset[1]);
 		}
 
@@ -843,7 +844,7 @@ namespace magnus
 		entry.mesh = runtime_.CreateMesh(hash, mesh, surfaces);
 		if (entry.mesh) {
 			auto rest = mesh.vertices;
-			entry.effect = std::make_unique<LiveMesh>(std::move(rest), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_);
+			entry.effect = std::make_unique<LiveMesh>(std::move(rest), std::move(mesh), std::move(surfaces), hash, nextUniqueMesh_, opacityLine);
 		}
 	}
 
@@ -852,7 +853,9 @@ namespace magnus
 		auto&      live = *entry.effect;
 		const auto before = HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex));
 		const auto eye = eye_ - entry.handsShift.value_or(Vec3{});
-		AnimateEffect(live.rest, effect.Now(), game::ToGameTransform(entry.shape->world).ApplyInverse(eye), live.mesh.vertices);
+		auto       state = effect.Now();
+		state.opacity /= live.opacityLine;
+		AnimateEffect(live.rest, state, game::ToGameTransform(entry.shape->world).ApplyInverse(eye), live.mesh.vertices);
 		if (HashBytes(live.mesh.vertices.data(), live.mesh.vertices.size() * sizeof(SceneVertex)) != before)
 			runtime_.RefreshMesh(live.meshHash, live.mesh, live.surfaces);
 	}

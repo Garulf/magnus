@@ -77,10 +77,19 @@ TEST_CASE("sparks lie along their flight and stretch with speed")
 
 TEST_CASE("the red of a particle picks its band of a palette sheet, which has the colour")
 {
-	const ParticleStyle style{ .paletteBands = 4 };
+	const ParticleStyle style{ .paletteBands = 4, .colorFromPalette = true };
 	const auto          quad = Quad({ .color = { 0.6f, 0, 0, 1 } }, style);
 	CHECK(quad[0].color == 0xFFFFFFFFu);
 	CHECK(quad[2].texcoord[1] >= 0.5f);
 	CHECK(quad[0].texcoord[1] <= 0.75f);
 	CHECK(Quad({ .color = { 1, 0, 0, 1 } }, style)[0].texcoord[1] <= 1.0f);
+}
+
+TEST_CASE("a particle that dissolves by a palette picks its band by opacity, which the band already holds")
+{
+	const ParticleStyle style{ .paletteBands = 4, .bandsByOpacity = true };
+	const auto          quad = Quad({ .color = { 1, 0, 0, 0.3f } }, style);
+	CHECK(quad[0].color == 0xFFFF0000u);
+	CHECK(quad[2].texcoord[1] >= 0.25f);
+	CHECK(quad[0].texcoord[1] <= 0.5f);
 }

@@ -72,6 +72,8 @@ namespace magnus
 			std::uint64_t            meshHash{ 0 };
 			// Spreads the meshes that rest over the frames.
 			std::uint64_t            turn{ 0 };
+			// The opacity that the picture already has from its palette.
+			float                    opacityLine{ 1.0f };
 		};
 
 		using GameBuffers = std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2>;

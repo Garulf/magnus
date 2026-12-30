@@ -412,17 +412,17 @@ namespace magnus
 		});
 	}
 
-	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
+	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, const TextureBaker::Lookup& lookup)
 	{
 		const auto* mask = effect.Picture();
 		const auto* palette = effect.Palette();
 		if (!game::ViewOf(mask) || !game::ViewOf(palette))
 			return Import(mask, TextureUse::kColor);
 
-		const TextureBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
 		auto key = MixHash(IdentityOf(mask), IdentityOf(palette));
-		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
-		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | std::uint64_t{ bands } << 2);
+		key = MixHash(key, std::bit_cast<std::uint32_t>(lookup.row));
+		key = MixHash(key, std::bit_cast<std::uint32_t>(lookup.opacityRow));
+		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | (lookup.bandsByOpacity ? 4u : 0u) | std::uint64_t{ lookup.bands } << 3);
 		if (auto shared = textures_[key].lock())
 			return shared;
 
@@ -435,14 +435,15 @@ namespace magnus
 		return painted ? painted : Import(mask, TextureUse::kColor);
 	}
 
-	MaterialRef MaterialLibrary::ForEffect(const EffectSource& effect, float vertexRed)
+	MaterialRef MaterialLibrary::ForEffect(const EffectSource& effect, float vertexRed, float opacityLine)
 	{
-		const float row = effect.PaletteRow(vertexRed);
+		const TextureBaker::Lookup lookup{ .row = effect.PaletteRow(vertexRed), .color = effect.Has(Flag::kGrayscaleToPaletteColor),
+			.opacity = effect.DissolvesByPalette(), .opacityRow = opacityLine };
 
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
 		description.reflectivity = kDull;
-		description.albedo = effect.Palette() ? ImportThroughPalette(effect, row, 1) : Import(effect.Picture(), TextureUse::kColor);
+		description.albedo = effect.Palette() ? ImportThroughPalette(effect, lookup) : Import(effect.Picture(), TextureUse::kColor);
 		description.litShare = effect.LitShare();
 		if (description.litShare < 1.0f) {
 			description.emissive = description.albedo;
@@ -505,7 +506,7 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	ParticlePicture MaterialLibrary::ForParticles(const EffectSource& effect)
+	ParticlePicture MaterialLibrary::ForParticles(const EffectSource& effect, float particleRed)
 	{
 		constexpr std::uint32_t kBands = 8;
 		constexpr UINT          kTallestBand = 1024;
@@ -515,8 +516,11 @@ namespace magnus
 		D3D11_TEXTURE2D_DESC description{};
 		if (auto* picture = game::TextureOf(effect.Picture()))
 			picture->GetDesc(&description);
-		const bool banded = effect.Has(Flag::kGrayscaleToPaletteColor) && description.Height <= kTallestBand;
-		return { ImportThroughPalette(effect, effect.PaletteRow(1.0f), banded ? kBands : 1), banded ? kBands : 0 };
+		const bool                 banded = description.Height <= kTallestBand;
+		const bool                 dissolves = banded && effect.DissolvesByPalette();
+		const TextureBaker::Lookup lookup{ .row = effect.PaletteRow(dissolves ? particleRed : 1.0f), .bands = banded ? kBands : 1,
+			.color = effect.Has(Flag::kGrayscaleToPaletteColor), .opacity = effect.DissolvesByPalette(), .bandsByOpacity = dissolves };
+		return { ImportThroughPalette(effect, lookup), banded ? kBands : 0, dissolves };
 	}
 
 	TextureRef MaterialLibrary::ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint)

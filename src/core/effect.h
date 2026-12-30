@@ -31,6 +31,10 @@ namespace magnus
 		std::optional<Falloff> falloff{};
 	};
 
+	// The line of a palette that shows how far an effect has dissolved, for all of its vertices together. What is left of
+	// their own opacity beside it still fades each of them.
+	float OpacityLineOf(std::span<const SceneVertex> vertices, const EffectState& state);
+
 	// Writes colour, opacity and texture position of each vertex as seen from the eye, a point in the shape's own space.
 	void AnimateEffect(std::span<const SceneVertex> rest, const EffectState& state, Vec3 eye, std::span<SceneVertex> out);
 

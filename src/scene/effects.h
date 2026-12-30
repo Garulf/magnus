@@ -22,6 +22,8 @@ namespace magnus
 		const RE::NiSourceTexture* Palette() const;
 
 		bool Has(Flag flag) const { return property_.flags.any(flag); }
+		// Whether the palette says how the picture dissolves as the effect fades.
+		bool DissolvesByPalette() const { return Palette() && Has(Flag::kGrayscaleToPaletteAlpha); }
 		bool ClampsU() const;
 		bool ClampsV() const;
 
