@@ -581,8 +581,8 @@ void main(uint3 id : SV_DispatchThreadID)
 		ComPtr<ID3D11Device> device;
 		picture.GetDevice(&device);
 		const Job  job{ palette_, { &picture, nullptr, nullptr }, SizeAt(description->Width, level), SizeAt(description->Height, level), 1 };
-		const auto small = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, level, false, false, 1, job.height, false, 1.0f }; });
-		return small ? TexelsOf(*small.Get(), 0) : std::vector<Texel>{};
+		const auto shrunk = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, level, false, false, 1, job.height, false, 1.0f }; });
+		return shrunk ? TexelsOf(*shrunk.Get(), 0) : std::vector<Texel>{};
 	}
 
 	TextureBaker::Texel TextureBaker::SmallestTexel(ID3D11Texture2D& picture)
