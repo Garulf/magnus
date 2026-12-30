@@ -78,7 +78,10 @@ namespace magnus
 			"volumetric", "flare", "halo", "mist", "fog", "cloud" };
 		static constexpr std::string_view kGlowSprites[]{ "glowfill", "glowsoft", "glowspot", "glowcard", "glowsprite" };
 		static constexpr std::string_view kGlow[]{ "glow" };
+		static constexpr std::string_view kHotSurfaces[]{ "glowadd" };
 
+		if (ContainsAny(shape, kHotSurfaces))
+			return false;
 		if (ContainsAny(shape, kStandIns) || ContainsAny(texture, kStandIns) || ContainsAny(texture, kGlowSprites))
 			return true;
 		return (falloff || soft) && (ContainsAny(shape, kGlow) || ContainsAny(texture, kGlow));

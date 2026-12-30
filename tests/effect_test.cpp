@@ -82,6 +82,7 @@ TEST_CASE("cards that only stand in for light are told from fire")
 	CHECK(OnlyFakesLight("CloudDistant02:0", "", false, true));
 	CHECK(OnlyFakesLight("Plane01", "textures\\effects\\FXMistLow01.dds", false, false));
 	CHECK(OnlyFakesLight("Glow02:0", "textures\\effects\\round.dds", false, true));
+	CHECK_FALSE(OnlyFakesLight("GlowAddMesh", "textures\\effects\\GlowSoft01.dds", true, true));
 	CHECK_FALSE(OnlyFakesLight("glow", "textures\\effects\\embers.dds", false, false));
 	CHECK_FALSE(OnlyFakesLight("Flames:0", "textures\\effects\\fxfiretile01.dds", true, true));
 }
