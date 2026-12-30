@@ -173,7 +173,7 @@ namespace magnus
 		bool                           vertexColors{ false };
 		bool                           vertexAlpha{ false };
 		// Darkens the texture, as the game does it: on the values it shows, from 0 to 1.
-		float brightness{ 1.0f };
+		Vec3 tint{ 1.0f, 1.0f, 1.0f };
 		// Solid to the eye, but the sun shines through it. Only while the runtime's shadows of blended surfaces are off.
 		bool passesSunlight{ false };
 	};
@@ -240,7 +240,8 @@ namespace magnus
 			std::span<const Affine> copies);
 		// The look and the transform are what the instance was last given.
 		void           FlutterRetained(RetainedHandle handle, const LeafFlutter& flutter, const Mesh& mesh, const Affine& transform, const InstanceLook& look);
-		void           RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look);
+		void           RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look,
+			std::span<const Affine> copies = {});
 		void           DestroyRetained(RetainedHandle handle);
 		void           MoveRetained(RetainedHandle handle, const Affine& transform);
 		void           ShowRetained(RetainedHandle handle, bool visible);

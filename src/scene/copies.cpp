@@ -86,10 +86,10 @@ namespace magnus
 			return range;
 		}
 
-		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSShaderProperty& property, float brightness)
+		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSShaderProperty& property, Vec3 tint)
 		{
 			InstanceLook look;
-			look.brightness = brightness;
+			look.tint = tint;
 			if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
 				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 			// Blades and trees are cut out of their texture. Blending would only soften their edges, for many more rays.
@@ -216,15 +216,17 @@ namespace magnus
 		}
 		if (shades.empty())
 			return;
-		const auto tuft = TuftOf(shape, property);
+		const auto tuft = TuftOf(shape, thing);
 		placed.mesh = tuft.mesh;
 		if (!placed.mesh)
 			return;
 		placed.leans = thing == CopiedThing::kGrass && tuft.bend.Bends() && settings_.grassWind > 0.0f;
+		if (thing == CopiedThing::kGrass)
+			placed.tint = grassTint_;
 		for (auto& [brightness, copies] : shades) {
-			const auto retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property, brightness), copies);
+			const auto retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property, placed.tint * brightness), copies);
 			if (retained)
-				placed.stands.push_back({ retained, brightness, placed.leans ? std::move(copies) : std::vector<Affine>{} });
+				placed.stands.push_back({ retained, brightness, std::move(copies) });
 		}
 		placed.visible = !placed.stands.empty();
 		if (!placed.leans)
@@ -237,20 +239,40 @@ namespace magnus
 
 	void CopiesTracker::ShadeGrass(Vec3 share)
 	{
-		if (!placed.leans)
+		// Every step describes all grass anew.
+		constexpr float kSmallestStep = 0.02f;
+		if (std::max({ std::abs(share.x - grassTint_.x), std::abs(share.y - grassTint_.y), std::abs(share.z - grassTint_.z) }) < kSmallestStep)
 			return;
+		grassTint_ = share;
+		log::debug("grass is ({:.2f}, {:.2f}, {:.2f}) as bright as the ground", share.x, share.y, share.z);
+	}
+
+	void CopiesTracker::Restyle(const Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape)
+	{
+		const auto  world = ToTraced(game::ToGameTransform(shape.world));
+		const auto& property = *shape.GetGeometryRuntimeData().shaderProperty;
+		for (const auto& stand : placed.stands)
+			runtime_.RestyleRetained(stand.retained, *placed.mesh, world, LookOf(shape, property, placed.tint * stand.brightness), stand.copies);
+	}
+
+	bool CopiesTracker::Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance)
+	{
+		if (!placed.leans)
+			return false;
 		const float strength = windStrength_ * FadeToStill(distance, kLeansWithin);
 		const float time = GrassWindTime(windTimer_, placed.wavePeriod);
 		// Grass that just came to a rest is told so once.
-		if (strength > 0.0f || placed.leaning) {
+		const bool described = strength > 0.0f || placed.leaning;
+		if (described) {
 			const auto      world = game::ToGameTransform(shape.world);
 			const GrassLean lean{ placed.bend, strength, time, placed.leaning ? placed.windTime : time, world.translation.x + world.translation.y };
 			const auto&     property = *shape.GetGeometryRuntimeData().shaderProperty;
 			for (const auto& stand : placed.stands)
-				runtime_.LeanRetained(stand.retained, lean, *placed.mesh, ToTraced(world), LookOf(shape, property, stand.brightness), stand.copies);
+				runtime_.LeanRetained(stand.retained, lean, *placed.mesh, ToTraced(world), LookOf(shape, property, placed.tint * stand.brightness), stand.copies);
 		}
 		placed.leaning = strength > 0.0f;
 		placed.windTime = time;
+		return described;
 	}
 
 	void CopiesTracker::Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, WorkBudget<>& budget)
@@ -279,7 +301,11 @@ namespace magnus
 			placed.lastSeen = frame_;
 			if (!placed.visible)
 				Show(placed, true);
-			Lean(placed, shape, distance);
+			const Vec3 tint = thing == CopiedThing::kGrass ? grassTint_ : placed.tint;
+			const bool repainted = tint != placed.tint;
+			placed.tint = tint;
+			if (!Lean(placed, shape, distance) && repainted)
+				Restyle(placed, shape);
 		}
 	}
 

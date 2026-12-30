@@ -146,3 +146,21 @@ TEST_CASE("what lies beyond the game's shadows lets the sun pass, without flicke
 	CHECK(ShadesTheSun(8100.0f, 8000.0f, true));
 	CHECK_FALSE(ShadesTheSun(8500.0f, 8000.0f, true));
 }
+
+TEST_CASE("grass is darker than the ground beside it by the sunlight it misses")
+{
+	const Vec3 white{ 1, 1, 1 };
+	const Vec3 noon = GrassShare({ .sun = white, .shadeOnGrass = white * 0.5f, .shadeElsewhere = white * 0.5f, .sunGainElsewhere = 2.0f, .sunHeight = 1.0f });
+	CHECK(noon.x == doctest::Approx(0.6f));
+	const Vec3 low = GrassShare({ .sun = white, .shadeOnGrass = white * 0.5f, .shadeElsewhere = white * 0.5f, .sunGainElsewhere = 2.0f, .sunHeight = 0.0f });
+	CHECK(low.x == 1.0f);
+	const Vec3 red = GrassShare({ .sun = { 1, 0, 0 }, .shadeOnGrass = white * 0.5f, .shadeElsewhere = white * 0.5f, .sunGainElsewhere = 2.0f, .sunHeight = 1.0f });
+	CHECK(red.x < red.z);
+}
+
+TEST_CASE("grass is never brighter than the ground, and not dark without a light")
+{
+	CHECK(GrassShare({ .shadeOnGrass = { 1, 1, 1 }, .shadeElsewhere = { 0.5f, 0.5f, 0.5f } }).y == 1.0f);
+	CHECK(GrassShare({}).y == 1.0f);
+	CHECK(GrassShare({ .sun = { 1, 1, 1 }, .sunGainElsewhere = std::numeric_limits<float>::quiet_NaN(), .sunHeight = 1.0f }).y == 1.0f);
+}

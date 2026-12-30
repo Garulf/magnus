@@ -44,6 +44,8 @@ namespace magnus
 		void BeginFrame();
 		void Track(RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing, Vec3 eye, WorkBudget<>& budget);
 		void HideUnseen();
+		// How bright grass is beside other things in this light, for red, green and blue.
+		void ShadeGrass(Vec3 share);
 		void Clear();
 
 	private:
@@ -54,8 +56,7 @@ namespace magnus
 		{
 			Runtime::RetainedHandle retained{ 0 };
 			float                   brightness{ 1.0f };
-			// Only for grass that leans in the wind.
-			std::vector<Affine> copies;
+			std::vector<Affine>     copies;
 		};
 
 		struct Placed
@@ -66,6 +67,7 @@ namespace magnus
 			std::vector<Stand>                   stands;
 			std::uint64_t                        lastSeen{ 0 };
 			bool                                 visible{ false };
+			Vec3                                 tint{ 1.0f, 1.0f, 1.0f };
 
 			bool                leans{ false };
 			BladeBend           bend;
@@ -89,7 +91,9 @@ namespace magnus
 		void    Show(Placed& placed, bool visible);
 		void    Remove(Placed& placed);
 		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);
-		void    Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance);
+		// Whether the group was described anew, with its present tint.
+		bool    Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance);
+		void    Restyle(const Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape);
 
 		Runtime&                                               runtime_;
 		const Settings&                                        settings_;
@@ -97,6 +101,7 @@ namespace magnus
 		std::unordered_map<ID3D11Buffer*, Placed>              groups_;
 		std::unordered_map<std::uint64_t, KnownTuft>           tufts_;
 		std::uint64_t                                          frame_{ 0 };
+		Vec3                                                   grassTint_{ 1.0f, 1.0f, 1.0f };
 		float                                                  windStrength_{ 0.0f };
 		float                                                  windTimer_{ 0.0f };
 	};

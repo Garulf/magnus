@@ -45,6 +45,8 @@ namespace magnus
 		// Draws the particles of the last update, relative to the origin.
 		void DrawParticles(const ViewAxes& view, Vec3 origin);
 		void Clear();
+		// How bright grass is beside other things in this light, for red, green and blue.
+		void ShadeGrass(Vec3 share) { copies_.ShadeGrass(share); }
 		// Names from time to time in a verbose log what lies between the eye and the sun.
 		void LogSunBlockers(Vec3 towardsSun);
 

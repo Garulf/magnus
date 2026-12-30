@@ -26,6 +26,9 @@ namespace magnus
 		// In game axes. Nothing before the first sky.
 		std::optional<Vec3> TowardsSun() const { return towardsSun_; }
 
+		// How bright grass is beside other things, for red, green and blue.
+		Vec3 ShareOfGrass() const { return shareOfGrass_; }
+
 	private:
 		void MoveSun(RE::Sky& sky);
 		void ColorSun(Vec3 gameSunlight, float share);
@@ -54,6 +57,7 @@ namespace magnus
 		float                    shadeAmount_{ 0.0f };
 		std::optional<float>     exposure_;
 		float                    daylight_{ 0.0f };
+		Vec3                     shareOfGrass_{ 1.0f, 1.0f, 1.0f };
 		std::optional<std::string> skySettings_;
 		const char*              weather_{ nullptr };
 

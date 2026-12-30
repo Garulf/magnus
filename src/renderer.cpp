@@ -144,6 +144,7 @@ namespace magnus
 		const Vec3  origin = session.origin.Follow(game::ToVec3(source.world.translate));
 
 		session.sky.Update();
+		session.shapes.ShadeGrass(session.sky.ShareOfGrass());
 		if (settings_.grade)
 			session.grade.Update();
 		// The game keeps the hands far from the player, for a camera of their own.

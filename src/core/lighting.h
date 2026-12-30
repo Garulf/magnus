@@ -65,6 +65,20 @@ namespace magnus
 	// How much of the shade under a low sun the game lights as if the sun shone there, since no mountain casts a shadow in it.
 	float SunInShade(float sunElevationDegrees);
 
+	// The game's light on a meadow. Its grass takes the sun as the weather gives it, everything else takes it stronger.
+	struct MeadowLight
+	{
+		Vec3  sun{};
+		Vec3  shadeOnGrass{};
+		Vec3  shadeElsewhere{};
+		float sunGainElsewhere{ 1.0f };
+		// The sine of the sun's elevation.
+		float sunHeight{ 0.0f };
+	};
+
+	// How bright the game shows grass beside ground of the same colour, from 0 to 1 for red, green and blue.
+	Vec3 GrassShare(const MeadowLight& light);
+
 	// Whether something this far away keeps the sun off the land. The game draws shadows up to a limit only. Something that
 	// moves back and forth across it does not flicker.
 	bool ShadesTheSun(float distance, float limit, bool didBefore);

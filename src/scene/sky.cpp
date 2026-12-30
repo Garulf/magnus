@@ -6,6 +6,7 @@
 
 #include <RE/B/BSVolumetricLightingRenderData.h>
 #include <RE/C/Clouds.h>
+#include <RE/I/ImageSpaceManager.h>
 #include <RE/M/Misc.h>
 #include <RE/M/Moon.h>
 #include <RE/N/NiDirectionalLight.h>
@@ -84,6 +85,29 @@ namespace magnus
 		{
 			if (!ShowsSunbeams())
 				return {};
+		// How much stronger than its weather's colour the game's sun shines on everything but grass.
+		float GainOfSun(const RE::NiDirectionalLight& sun)
+		{
+			auto*       manager = RE::ImageSpaceManager::GetSingleton();
+			const float gain = sun.GetLightRuntimeData().fade * (manager ? manager->GetImageSpaceData().baseData.hdr.sunlightScale : 1.0f);
+			return std::isfinite(gain) && gain > 0.0f ? gain : 1.0f;
+		}
+
+		Vec3 ShareOfGrassUnder(const RE::Sky& sky)
+		{
+			const auto* sun = sky.sun ? sky.sun->light.get() : nullptr;
+			if (!sun)
+				return { 1.0f, 1.0f, 1.0f };
+			const auto& light = sun->GetLightRuntimeData();
+			return GrassShare({
+				.sun = game::ToVec3(light.diffuse),
+				.shadeOnGrass = game::ToVec3(light.ambient),
+				.shadeElsewhere = LightOfShade(sky),
+				.sunGainElsewhere = GainOfSun(*sun),
+				.sunHeight = -sun->GetDirectionalLightRuntimeData().worldDir.z,
+			});
+		}
+
 			const auto& beams = RE::BSVolumetricLightingRenderData::GetCurrentRenderData();
 			const float own = std::clamp(beams.customColor.contribution, 0.0f, 1.0f);
 			return SunbeamsIn(LightOfSun(sky) * (1.0f - own) + game::ToVec3(beams.color) * own, beams.intensity);
@@ -138,6 +162,7 @@ namespace magnus
 				const float night = NightShare(ReadDayTimes(*sky));
 				const Vec3  sunbeams = SunbeamsOf(*sky);
 				daylight_ = 1.0f - night;
+		shareOfGrass_ = { 1.0f, 1.0f, 1.0f };
 				ShowFog(*sky, sunbeams);
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
@@ -147,6 +172,7 @@ namespace magnus
 		}
 	}
 
+				shareOfGrass_ = ShareOfGrassUnder(*sky);
 	void SkyBridge::EnterPlace(bool interior, bool closed)
 	{
 		if (interior_ != interior) {

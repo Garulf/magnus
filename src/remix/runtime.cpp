@@ -81,10 +81,10 @@ namespace magnus
 			return function != nullptr;
 		}
 
-		std::uint32_t OpaqueGrey(float brightness)
+		std::uint32_t OpaqueColor(Vec3 color)
 		{
-			const auto level = static_cast<std::uint32_t>(std::lround(std::clamp(brightness, 0.0f, 1.0f) * 255.0f));
-			return 0xFF000000u | (level * 0x010101u);
+			const auto level = [](float share) { return static_cast<std::uint32_t>(std::lround(std::clamp(share, 0.0f, 1.0f) * 255.0f)); };
+			return 0xFF000000u | (level(color.x) << 16) | (level(color.y) << 8) | level(color.z);
 		}
 
 		remixapi_InstanceInfoBlendEXT DescribeBlend(const InstanceLook& look)
@@ -103,8 +103,8 @@ namespace magnus
 			blend.textureAlphaArg1Source = kArgumentTexture;
 			blend.textureAlphaArg2Source = look.vertexAlpha ? kArgumentVertexColor : kArgumentNone;
 			blend.textureAlphaOperation = look.vertexAlpha ? kModulate : kSelectFirstArgument;
-			blend.tFactor = OpaqueGrey(look.brightness);
-			blend.isTextureFactorBlend = look.brightness < 1.0f;
+			blend.tFactor = OpaqueColor(look.tint);
+			blend.isTextureFactorBlend = std::min({ look.tint.x, look.tint.y, look.tint.z }) < 1.0f;
 			blend.writeMask = kWriteAllChannels;
 			if (look.passesSunlight && !look.alpha.blend) {
 				blend.alphaBlendEnabled = true;
@@ -604,9 +604,13 @@ namespace magnus
 		exports_.describeRetained(handle, &info);
 	}
 
-	void Runtime::RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look)
+	void Runtime::RestyleRetained(RetainedHandle handle, const Mesh& mesh, const Affine& transform, const InstanceLook& look,
+		std::span<const Affine> copies)
 	{
-		auto       blend = DescribeBlend(look);
+		auto blend = DescribeBlend(look);
+		auto many = DescribeCopies(copies);
+		if (!copies.empty())
+			blend.pNext = &many;
 		const auto info = DescribeInstance(mesh, transform, look, &blend);
 		exports_.describeRetained(handle, &info);
 	}

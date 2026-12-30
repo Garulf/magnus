@@ -103,6 +103,18 @@ namespace magnus
 		return sunElevationDegrees > 0.0f ? std::clamp((kHigh - sunElevationDegrees) / (kHigh - kLow), 0.0f, 1.0f) : 0.0f;
 	}
 
+	Vec3 GrassShare(const MeadowLight& light)
+	{
+		const float height = std::clamp(light.sunHeight, 0.0f, 1.0f);
+		const Vec3  onGrass = light.sun * height + light.shadeOnGrass;
+		const Vec3  elsewhere = light.sun * (height * light.sunGainElsewhere) + light.shadeElsewhere;
+		const auto  share = [](float grass, float ground) {
+			const float ratio = grass / ground;
+			return ground > 0.0f && std::isfinite(ratio) ? std::clamp(ratio, 0.0f, 1.0f) : 1.0f;
+		};
+		return { share(onGrass.x, elsewhere.x), share(onGrass.y, elsewhere.y), share(onGrass.z, elsewhere.z) };
+	}
+
 	bool ShadesTheSun(float distance, float limit, bool didBefore)
 	{
 		constexpr float kSlack = 0.05f;
