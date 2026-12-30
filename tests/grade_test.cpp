@@ -41,8 +41,8 @@ TEST_CASE("a grey surface gets the game's morning gold on the screen")
 
 TEST_CASE("contrast is softened towards none")
 {
-	CHECK(ForLinearLight({ .contrast = 1.5f }).contrast == doctest::Approx(1.2f));
-	CHECK(ForLinearLight({ .contrast = 0.5f }).contrast == doctest::Approx(0.8f));
+	CHECK(ForLinearLight({ .contrast = 1.5f }).contrast == doctest::Approx(1.325f));
+	CHECK(ForLinearLight({ .contrast = 0.5f }).contrast == doctest::Approx(0.675f));
 }
 
 TEST_CASE("broken grade values are neutral")

@@ -14,7 +14,7 @@ namespace magnus
 		constexpr Vec3  kGrey{ 1.0f, 1.0f, 1.0f };
 
 		// The game stretches a picture that its even ambient light has made flat. Traced light needs less of that.
-		constexpr float kContrastKept = 0.4f;
+		constexpr float kContrastKept = 0.65f;
 
 		// Below this the runtime leaves nothing of a tint that could be made up for.
 		constexpr float kLeastSaturation = 0.05f;
