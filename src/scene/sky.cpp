@@ -141,7 +141,7 @@ namespace magnus
 				ShowFog(*sky, sunbeams);
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
-				const float sunInShade = sun_ ? SunInShade(sun_->elevationDegrees) * (1.0f - night) : 0.0f;
+				const float sunInShade = sun_ && settings_.distantShadows ? SunInShade(sun_->elevationDegrees) * daylight_ : 0.0f;
 				ColorShade(TintOf(LightOfShade(*sky) + LightOfSun(*sky) * sunInShade), 1.0f);
 			}
 		}

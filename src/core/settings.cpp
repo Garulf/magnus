@@ -72,6 +72,7 @@ namespace magnus
 			{ "scene.effects", Bind(settings.effects) },
 			{ "scene.particles", Bind(settings.particles) },
 			{ "scene.distantlod", Bind(settings.distantLod) },
+			{ "scene.distantshadows", Bind(settings.distantShadows) },
 			{ "scene.meshbudgetms", Bind(settings.meshBudgetMs, 0.5f, 1000.0f) },
 			{ "materials.vertexcolors", Bind(settings.vertexColors) },
 			{ "materials.roughness", Bind(settings.roughness, 0.0f, 1.0f) },

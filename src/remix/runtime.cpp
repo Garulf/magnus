@@ -50,6 +50,9 @@ namespace magnus
 		constexpr std::uint32_t kArgumentNone = 0;
 		constexpr std::uint32_t kArgumentTexture = 1;
 		constexpr std::uint32_t kArgumentVertexColor = 2;
+		constexpr std::uint32_t kArgumentFactor = 3;
+		constexpr std::uint32_t kSourceAlpha = 6;
+		constexpr std::uint32_t kOneMinusSourceAlpha = 7;
 		constexpr std::uint32_t kSelectFirstArgument = 1;
 		constexpr std::uint32_t kModulate = 3;
 		constexpr std::uint32_t kWriteAllChannels = 0xF;
@@ -96,6 +99,13 @@ namespace magnus
 			blend.textureAlphaOperation = look.vertexAlpha ? kModulate : kSelectFirstArgument;
 			blend.tFactor = 0xFFFFFFFFu;
 			blend.writeMask = kWriteAllChannels;
+			if (look.passesSunlight && !look.alpha.blend && !look.alpha.test) {
+				blend.alphaBlendEnabled = true;
+				blend.srcColorBlendFactor = blend.srcAlphaBlendFactor = kSourceAlpha;
+				blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = kOneMinusSourceAlpha;
+				blend.textureAlphaArg1Source = kArgumentFactor;
+				blend.textureAlphaOperation = kSelectFirstArgument;
+			}
 			return blend;
 		}
 

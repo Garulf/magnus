@@ -170,6 +170,8 @@ namespace magnus
 		bool                           doubleSided{ false };
 		bool                           vertexColors{ false };
 		bool                           vertexAlpha{ false };
+		// Solid to the eye, but the sun shines through it. Only while the runtime's shadows of blended surfaces are off.
+		bool passesSunlight{ false };
 	};
 
 	struct ParticleBatch

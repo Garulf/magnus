@@ -650,6 +650,7 @@ namespace magnus
 		surfaces.push_back({ std::move(indices), MaterialFor(property, mesh) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
+		entry.look.passesSunlight = !settings_.distantShadows && IsDistantLod(property);
 		if (!entry.skinned && !dynamic) {
 			entry.mesh = ShareMesh(ContentHash(mesh, surfaces), mesh, surfaces);
 			return;
@@ -721,10 +722,10 @@ namespace magnus
 			entry.look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 		// The runtime would keep the holes of the texture where they were when the effect appeared.
 		entry.look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_OPACITY_MICROMAP | CategoryOfEffect(effect, *shape.GetGeometryRuntimeData().shaderProperty);
-		entry.look.doubleSided = true;
 		// Without this the runtime fades a particle out where it touches what lies behind it, as embers always do.
 		if (IsHotSurface(name))
 			entry.look.categories |= REMIXAPI_INSTANCE_CATEGORY_BIT_PARTICLE | REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_NO_OFFSET;
+		entry.look.doubleSided = true;
 		entry.look.vertexColors = true;
 		entry.look.vertexAlpha = true;
 
