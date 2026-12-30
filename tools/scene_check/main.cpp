@@ -204,6 +204,29 @@ namespace
 				spdlog::error("a retained instance FAILED");
 		}
 
+		// Two rows of blades from west to east. The near one leans in the wind, the far one stands still.
+		void AddBlades(const GrassLean& lean)
+		{
+			constexpr int kBlades = 24;
+			auto          box = MakeBox({ 6, 6, 60 }, Rgb(90, 200, 60), false);
+			const auto    mesh = Create(box, material_);
+			if (!mesh)
+				return;
+			meshes_.push_back(mesh);
+			std::vector<Affine> copies;
+			for (int i = 0; i < kBlades; ++i)
+				copies.push_back({ { { 1, 0, 0, (i - kBlades / 2) * 40.0f }, { 0, 1, 0, 0 }, { 0, 0, 1, 60 } } });
+			for (const float north : { 0.0f, 400.0f }) {
+				const auto world = At({ 0, north, 0 });
+				retained_.push_back(runtime_.CreateRetained(*mesh, ToTraced(world), { .vertexColors = true }, copies));
+				if (north > 0.0f)
+					continue;
+				GrassLean here = lean;
+				here.waveStart = world.translation.x + world.translation.y;
+				runtime_.LeanRetained(retained_.back(), here, *mesh, ToTraced(world), { .vertexColors = true }, copies);
+			}
+		}
+
 		// A post whose upper bone leans towards the east.
 		void AddBentPost(Vec3 half, Vec3 offset, std::uint32_t color)
 		{
@@ -410,6 +433,20 @@ namespace
 		stage.Clear();
 	}
 
+	// Seen from the west, so that blades leaning to the north lean to the left.
+	void Wind(Runtime& runtime, Stage& stage)
+	{
+		runtime.SetOption("rtx.windDeform.instanceShear", "True");
+		runtime.SetGameValue("__sky.interior", "0");
+		SetSun(runtime, { -0.6f, -0.6f, 1.0f });
+		for (const float time : { 0.0f, 4.0f }) {
+			stage.AddBox({ 2000, 2000, 10 }, { 0, 0, -10 }, Rgb(255, 255, 255));
+			stage.AddBlades({ .bend = { 0.25f, 0.25f / 60.0f }, .strength = 60.0f, .time = time, .previousTime = time });
+			stage.Run(time > 0.0f ? "wind_later" : "wind_first", LookAt({ -900, 200, 300 }, { 0, 200, 40 }), nullptr, {});
+			stage.Clear();
+		}
+	}
+
 	void Room(Runtime& runtime, Stage& stage)
 	{
 		runtime.SetGameValue("__sky.interior", "1");
@@ -440,6 +477,7 @@ int main()
 	Stage stage(*runtime, window);
 	Outdoors(*runtime, stage);
 	Skin(*runtime, window, stage);
+	Wind(*runtime, stage);
 	Room(*runtime, stage);
 	Fog(*runtime, stage);
 	spdlog::info("done");
