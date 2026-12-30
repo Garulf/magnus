@@ -24,12 +24,12 @@ TEST_CASE("a surface never gets duller than its plain roughness")
 	CHECK_FALSE(GlossFrom(std::numeric_limits<float>::quiet_NaN(), 0.8f).Varies());
 }
 
-TEST_CASE("a highlight is as bright as the game's however sharp it is")
+TEST_CASE("a highlight is as bright however sharp it is")
 {
 	const auto middle = [](const Highlight& highlight) { return highlight.reflectivity.y / (4.0f * std::pow(highlight.roughness, 4.0f)); };
-	CHECK(middle(HighlightFrom({ .power = 30.0f }, 0.8f)) == doctest::Approx(1.0f));
-	CHECK(middle(HighlightFrom({ .power = 200.0f }, 0.8f)) == doctest::Approx(1.0f));
-	CHECK(middle(HighlightFrom({ .power = 200.0f, .strength = 0.5f }, 0.8f)) == doctest::Approx(0.5f));
+	CHECK(middle(HighlightFrom({ .power = 30.0f }, 0.8f)) == doctest::Approx(2.0f));
+	CHECK(middle(HighlightFrom({ .power = 200.0f }, 0.8f)) == doctest::Approx(2.0f));
+	CHECK(middle(HighlightFrom({ .power = 200.0f, .strength = 0.5f }, 0.8f)) == doctest::Approx(1.0f));
 }
 
 TEST_CASE("a highlight keeps its colour and mirrors half the light at most")
