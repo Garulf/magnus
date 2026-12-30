@@ -94,7 +94,7 @@ namespace magnus
 		{
 			RE::NiPointer<RE::NiSourceTexture> picture;
 			std::uint64_t                      firstSeen{ 0 };
-			std::optional<bool>                snowy{};
+			std::optional<float>               gain{};
 		};
 
 		void        ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh);

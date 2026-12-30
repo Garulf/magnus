@@ -149,6 +149,13 @@ namespace magnus
 		return meanColor.y > meanColor.x && meanColor.x >= meanColor.y * kRedOfSnow && meanColor.z >= meanColor.y * kBlueOfSnow;
 	}
 
+	float GainOfSnow(Vec3 meanColor)
+	{
+		constexpr float kShown = 180.0f;
+		constexpr float kMost = 3.0f;
+		return IsSnowy(meanColor) ? std::clamp(kShown / meanColor.y, 1.0f, kMost) : 1.0f;
+	}
+
 	bool ShadesTheSun(float distance, float limit, bool didBefore)
 	{
 		constexpr float kSlack = 0.05f;

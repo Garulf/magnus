@@ -475,9 +475,7 @@ namespace magnus
 
 	TextureRef MaterialLibrary::ImportSnowyBranches(const RE::NiSourceTexture* picture)
 	{
-		// The game adds the picture to the light that falls on it, so white needles shine far brighter than dark ones.
-		constexpr float kGain = 1.7f;
-		return ImportChanged(picture, "snowy", { .gain = kGain });
+		return ImportChanged(picture, "snowy", { .gain = branches_[picture].gain.value_or(1.0f) });
 	}
 
 	TextureRef MaterialLibrary::ImportChanged(const RE::NiSourceTexture* picture, std::string_view change, const TextureBaker::Lookup& lookup)
@@ -552,12 +550,12 @@ namespace magnus
 		if (!view)
 			return false;
 		auto& branches = branches_.try_emplace(picture.get(), Branches{ picture, frame_ }).first->second;
-		if (!branches.snowy && frame_ - branches.firstSeen >= kFramesToFill) {
+		if (!branches.gain && frame_ - branches.firstSeen >= kFramesToFill) {
 			const auto mean = baker_.MeanOf(*view);
-			branches.snowy = IsSnowy({ static_cast<float>(mean[0]), static_cast<float>(mean[1]), static_cast<float>(mean[2]) });
-			log::debug("branches of '{}': mean colour ({}, {}, {}), snowy {}", game::NameOf(picture.get()), mean[0], mean[1], mean[2], *branches.snowy);
+			branches.gain = GainOfSnow({ static_cast<float>(mean[0]), static_cast<float>(mean[1]), static_cast<float>(mean[2]) });
+			log::debug("branches of '{}': mean colour ({}, {}, {}), gain {:.2f}", game::NameOf(picture.get()), mean[0], mean[1], mean[2], *branches.gain);
 		}
-		return branches.snowy.value_or(false);
+		return branches.gain.value_or(1.0f) > 1.0f;
 	}
 
 	void MaterialLibrary::PaintAgain()

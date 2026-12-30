@@ -97,6 +97,9 @@ namespace magnus
 	// snow, and bare twigs are browner.
 	bool IsSnowy(Vec3 meanColor);
 
+	// How much brighter the game shows a picture of snowy branches, as it adds the picture to the light that falls on it.
+	float GainOfSnow(Vec3 meanColor);
+
 	// Whether something this far away keeps the sun off the land. The game draws shadows up to a limit only. Something that
 	// moves back and forth across it does not flicker.
 	bool ShadesTheSun(float distance, float limit, bool didBefore);

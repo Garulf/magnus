@@ -154,6 +154,13 @@ TEST_CASE("snow on branches tells by the blue in their picture")
 	CHECK_FALSE(IsSnowy({}));
 }
 
+TEST_CASE("snow shines on dark branches more than on frosted ones")
+{
+	CHECK(GainOfSnow({ 66, 69, 57 }) == doctest::Approx(2.61f).epsilon(0.01));
+	CHECK(GainOfSnow({ 132, 142, 156 }) == doctest::Approx(1.27f).epsilon(0.01));
+	CHECK(GainOfSnow({ 57, 77, 57 }) == 1.0f);
+}
+
 TEST_CASE("what lies beyond the game's shadows lets the sun pass, without flickering at the limit")
 {
 	CHECK(ShadesTheSun(-100.0f, 8000.0f, false));
