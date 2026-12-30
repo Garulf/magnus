@@ -85,7 +85,7 @@ namespace
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
-	// a run of its own. MAGNUS_CHECK_TOUR=inn picks the second one.
+	// a run of its own. MAGNUS_CHECK_TOUR names the place.
 	const std::vector<Stop> kVillage{
 		{ "village_noon", "coc Riverwood", { "tgm", "set timescale to 1", "set gamehour to 12" }, 20s, false, 15s, false, false, false, true },
 		// Grass and leaves in the wind.
@@ -102,6 +102,22 @@ namespace
 		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
 		{ "inn_third_person", "", {}, 6s, true, 10s },
 	};
+	const std::vector<Stop> kRiver{
+		{ "river", "coc RiverwoodBridge", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+	};
+	const std::vector<Stop> kSnow{
+		{ "snow", "coc DawnstarExterior01", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+		{ "snow_night", "", { "set gamehour to 0" }, 10s, false, 10s },
+	};
+
+	const std::vector<Stop>& StopsOf(std::string_view tour)
+	{
+		if (tour == "inn")
+			return kInn;
+		if (tour == "river")
+			return kRiver;
+		return tour == "snow" ? kSnow : kVillage;
+	}
 
 	// Every stop asks for it again, because the game changes its weather when the hour jumps.
 	constexpr auto kClearWeather = "fw 81a";
@@ -384,7 +400,7 @@ namespace
 			const auto& stop = stops_[stop_];
 			for (const auto& command : stop.commands)
 				RunCommand(command);
-			if (&stops_ == &kVillage)
+			if (&stops_ != &kInn)
 				RunCommand(kClearWeather);
 			KeepCameraStill();
 			SKSE::GetTaskInterface()->AddTask([thirdPerson = stop.thirdPerson] {
@@ -599,7 +615,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* skse)
 	if (!logs)
 		return false;
 	const auto name = Environment("MAGNUS_CHECK_NAME");
-	const auto& stops = Environment("MAGNUS_CHECK_TOUR") == "inn" ? kInn : kVillage;
+	const auto& stops = StopsOf(Environment("MAGNUS_CHECK_TOUR"));
 	const auto folder = *logs / "MagnusCheck";
 	std::filesystem::create_directories(folder);
 	spdlog::set_default_logger(std::make_shared<spdlog::logger>("check",
