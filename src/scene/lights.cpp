@@ -15,10 +15,19 @@ namespace magnus
 			return a.radius != b.radius || a.radiance != b.radiance;
 		}
 
-		GameLight Describe(const RE::BSLight& light)
+		GameLight Describe(const RE::BSLight& light, Vec3 ambient)
 		{
 			const auto& data = light.light->GetLightRuntimeData();
-			return { game::ToVec3(data.diffuse), data.fade * light.lodDimmer, data.radius.x };
+			return { LitWith(game::ToVec3(data.diffuse), ambient), data.fade * light.lodDimmer, data.radius.x };
+		}
+
+		// Outdoors the traced sky takes the place of the game's ambient light, indoors nothing does.
+		Vec3 AmbientOfRoom()
+		{
+			const auto* player = RE::PlayerCharacter::GetSingleton();
+			const auto* cell = player ? player->GetParentCell() : nullptr;
+			const auto* sky = RE::Sky::GetSingleton();
+			return cell && cell->IsInteriorCell() && sky ? game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient]) : Vec3{};
 		}
 	}
 
@@ -44,7 +53,7 @@ namespace magnus
 	{
 		if (!light.light || !light.pointLight || light.ambientLight || game::IsHidden(*light.light))
 			return;
-		const auto emitter = MatchSphere(Describe(light), settings_.lightIntensity);
+		const auto emitter = MatchSphere(Describe(light, ambient_), settings_.lightIntensity);
 		if (!emitter)
 			return;
 
@@ -56,7 +65,7 @@ namespace magnus
 		const auto hash = MixHash(kLightHashSeed, reinterpret_cast<std::uintptr_t>(light.light.get()));
 		if (!entry.handle) {
 			entry.handle = runtime_.CreateLight(hash, position, *emitter);
-			const auto game = Describe(light);
+			const auto game = Describe(light, ambient_);
 			log::debug("light: colour ({:.2f}, {:.2f}, {:.2f}) fade {:.2f} radius {:.0f}", game.color.x, game.color.y, game.color.z,
 				game.fade, game.radius);
 		} else if (entry.position != position || Differs(entry.emitter, *emitter)) {
@@ -73,6 +82,7 @@ namespace magnus
 	{
 		++frame_;
 		if (settings_.lights) {
+			ambient_ = AmbientOfRoom();
 			const auto& data = scene.GetRuntimeData();
 			for (const auto& light : data.activeLights) {
 				if (light)

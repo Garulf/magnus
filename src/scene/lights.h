@@ -38,5 +38,6 @@ namespace magnus
 		// The game clears its lights by their reference counts, so these are only names and never keep one alive.
 		std::unordered_map<const RE::NiLight*, Entry>    lights_;
 		std::uint64_t                                    frame_{ 0 };
+		Vec3                                             ambient_{};
 	};
 }
