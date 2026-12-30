@@ -27,6 +27,8 @@ namespace magnus
 			std::uint32_t bands{ 1 };
 			bool  color{ false };
 			bool  opacity{ false };
+			// Leaves what is dark see-through instead, as if the picture were added to what lies behind it.
+			bool  darkIsClear{ false };
 		};
 
 		// The colour of a body, or the pictures of a face's make-up, scars and wrinkles. Missing pictures change nothing.

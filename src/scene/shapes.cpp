@@ -719,10 +719,7 @@ namespace magnus
 		FillMissingNormals(mesh.vertices, indices);
 
 		std::vector<Surface> surfaces;
-		// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
-		// that reaches out of the torch.
-		constexpr float kLitByOwnLamp = 0.06f;
-		auto            material = MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh, indices);
+		auto                 material = MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh, indices);
 		surfaces.push_back({ std::move(indices), std::move(material) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
@@ -778,14 +775,15 @@ namespace magnus
 			return;
 		FillMissingNormals(mesh.vertices, indices);
 
-		constexpr float kAboveSurface = 0.25f;
+		constexpr float kAboveSurface = 0.15f;
 		const char*     name = shape.name.c_str() ? shape.name.c_str() : "";
-		if (IsHotSurface(name))
+		const bool      embers = IsHotSurface(name);
+		if (embers)
 			Lift(mesh.vertices, kAboveSurface);
 
 		const float          red = MeanRed(mesh.vertices);
 		std::vector<Surface> surfaces;
-		surfaces.push_back({ std::move(indices), materials_.ForEffect(effect, red) });
+		surfaces.push_back({ std::move(indices), embers ? materials_.ForEmbers(effect) : materials_.ForEffect(effect, red) });
 		if (effect.Has(Flag::kGrayscaleToPaletteColor)) {
 			for (auto& vertex : mesh.vertices)
 				vertex.color |= 0x00FFFFFFu;
@@ -801,9 +799,13 @@ namespace magnus
 			entry.look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 		// The runtime would keep the holes of the texture where they were when the effect appeared.
 		entry.look.categories = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_OPACITY_MICROMAP | CategoryOfEffect(effect, *shape.GetGeometryRuntimeData().shaderProperty);
-		// The runtime loses particles that lie on a surface, as embers always do. As a plain glowing shape they stay.
-		if (IsHotSurface(name))
+		// The runtime does not show additive shapes in hands, but it shows solid ones.
+		if (embers) {
+			constexpr std::uint8_t  kFaintestEmber = 40;
+			constexpr std::uint32_t kGreater = 4;
+			entry.look.alpha = { .test = true, .threshold = kFaintestEmber, .compare = kGreater };
 			entry.look.categories &= ~static_cast<remixapi_InstanceCategoryFlags>(REMIXAPI_INSTANCE_CATEGORY_BIT_PARTICLE);
+		}
 		entry.look.doubleSided = true;
 		entry.look.vertexColors = true;
 		entry.look.vertexAlpha = true;

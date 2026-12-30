@@ -35,6 +35,10 @@ namespace magnus
 	};
 	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape);
 
+	// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
+	// that reaches out of the torch.
+	inline constexpr float kLitByOwnLamp = 0.06f;
+
 	// The surface that a material is for, in the space of its model.
 	struct BareSurface
 	{
@@ -56,6 +60,9 @@ namespace magnus
 
 		// The red of the vertex colours picks the line of the palette.
 		MaterialRef ForEffect(const EffectSource& effect, float vertexRed);
+
+		// Glowing spots, solid where the effect's picture is bright and see-through elsewhere.
+		MaterialRef ForEmbers(const EffectSource& effect);
 
 		MaterialRef ForCopies(const RE::NiSourceTexture* picture);
 
@@ -101,6 +108,7 @@ namespace magnus
 		void        ApplyMirror(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportMirroring(const RE::NiSourceTexture* metal, const RE::NiSourceTexture* room, const RE::NiSourceTexture* mask, std::uint32_t channel, float strength);
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
+		TextureRef  ImportSpots(const RE::NiSourceTexture* picture);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
 		SettledCover ImportSettled(const LaidOn& laidOn);

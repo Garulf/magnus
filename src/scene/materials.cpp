@@ -448,6 +448,38 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
+	MaterialRef MaterialLibrary::ForEmbers(const EffectSource& effect)
+	{
+		// Still red in full daylight.
+		constexpr float kSeenByDay = 2.0f;
+
+		MaterialDescription description;
+		description.roughness = settings_.roughness;
+		description.reflectivity = kDull;
+		description.albedo = ImportSpots(effect.Picture());
+		description.litShare = kLitByOwnLamp;
+		description.emissive = description.albedo;
+		description.emissiveIntensity = kSeenByDay;
+		description.clampU = effect.ClampsU();
+		description.clampV = effect.ClampsV();
+		return Share(std::move(description));
+	}
+
+	TextureRef MaterialLibrary::ImportSpots(const RE::NiSourceTexture* picture)
+	{
+		if (!game::ViewOf(picture))
+			return Import(picture, TextureUse::kColor);
+		const auto key = MixHash(HashText("spots"), IdentityOf(picture));
+		if (auto shared = textures_[key].lock())
+			return shared;
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { Keep(picture) },
+			[this, picture]() -> TextureBaker::Picture {
+				auto* view = game::ViewOf(picture);
+				return view ? baker_.BakePalette(*view, *view, { .darkIsClear = true }) : nullptr;
+			});
+		return painted ? painted : Import(picture, TextureUse::kColor);
+	}
+
 	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture)
 	{
 		MaterialDescription description;
