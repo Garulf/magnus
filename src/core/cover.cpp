@@ -13,4 +13,10 @@ namespace magnus
 			return { kOutOfReach, 0.0f, 0.0f };
 		return rule;
 	}
+
+	float PictureTiling(float picturesPerUnit, float noisePerUnit)
+	{
+		const float tiling = picturesPerUnit / noisePerUnit;
+		return std::isfinite(tiling) && tiling > 0.0f ? tiling : 1.0f;
+	}
 }

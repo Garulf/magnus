@@ -181,9 +181,7 @@ namespace magnus
 
 		remixapi_MaterialInfoCoverEXT DescribeSettled(const SettledCover& settled, float roughness)
 		{
-			// The game's cover fades in over this range of slopes.
-			constexpr float kEdge = 0.2f;
-			const auto      hashOf = [](const TextureRef& texture) { return texture ? texture->Hash() : 0; };
+			const auto hashOf = [](const TextureRef& texture) { return texture ? texture->Hash() : 0; };
 
 			remixapi_MaterialInfoCoverEXT info{};
 			info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_COVER_EXT;
@@ -202,7 +200,7 @@ namespace magnus
 			info.up[2] = 1.0f;
 			info.noiseAmount = settled.rule.noiseAmount;
 			info.axisU[0] = info.axisV[1] = settled.rule.tilesPerUnit;
-			info.edge = kEdge;
+			info.edge = settled.edge;
 			info.textureScale = settled.pictureTiling;
 			info.detailScale = settled.detailTiling;
 			info.vertexAlphaShift = settled.thickenedByAlpha;
@@ -281,7 +279,7 @@ namespace magnus
 				hash = MixHash(hash, *texture ? (*texture)->Hash() : 0);
 			hash = HashBytes(&settled->tint, sizeof(settled->tint), hash);
 			hash = HashBytes(&settled->rule, sizeof(settled->rule), hash);
-			for (const float value : { settled->pictureTiling, settled->detailTiling, settled->thickenedByAlpha })
+			for (const float value : { settled->pictureTiling, settled->detailTiling, settled->thickenedByAlpha, settled->edge })
 				hash = MixHash(hash, std::bit_cast<std::uint32_t>(value));
 			hash = MixHash(hash, settled->heldOffByAlpha);
 		}

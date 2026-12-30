@@ -218,6 +218,8 @@ namespace magnus
 				for (const auto& layer : static_cast<const RE::BSLightingShaderMaterialLandscape&>(material).landscapeDiffuseTexture)
 					mix(game::TextureOf(layer.get()));
 			}
+			if (const auto laidOn = LaidOnOf(shape))
+				mix(game::TextureOf(laidOn->material->diffuseTexture.get()));
 			if (IsSkin(material))
 				hash = MixHash(hash, SkinToneHash(material));
 			if (const auto tint = HairTintOf(material))
@@ -592,11 +594,11 @@ namespace magnus
 			property.flags.any(Flag::kExternalEmittance));
 	}
 
-	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh)
+	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, DecodedMesh& mesh)
 	{
 		const auto& material = *MaterialOf(property);
 		if (!IsTerrain(material) || mesh.terrainWeights.empty())
-			return materials_.For(property, material);
+			return materials_.For(property, material, laidOn);
 		const auto layers = LayersToBlend(mesh.terrainWeights);
 		StoreWeights(layers, mesh.terrainWeights, mesh.vertices);
 		return materials_.ForTerrain(static_cast<const RE::BSLightingShaderMaterialLandscape&>(material), layers);
@@ -617,10 +619,11 @@ namespace magnus
 		auto&       shape = *entry.shape;
 		const auto* skin = entry.skinned ? SkinOf(shape) : nullptr;
 		const auto  source = skin ? SkinnedSource(*skin) : RigidSource(shape, sharedIndices_);
+		const auto  laidOn = LaidOnOf(shape);
 
 		const bool    vertexColors = settings_.vertexColors && property.flags.any(Flag::kVertexColors) && !IsTerrain(*property.material);
 		entry.leafy = vertexColors && !entry.skinned && property.flags.any(Flag::kTreeAnim);
-		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || IsCovered(property) || UsesVertexAlpha(property),
+		DecodeOptions options{ .vertexColors = vertexColors, .vertexAlpha = entry.leafy || IsCovered(property) || laidOn || UsesVertexAlpha(property),
 			.hairTint = HairTintOf(*MaterialOf(property)) };
 
 		DecodedMesh   mesh;
@@ -647,7 +650,7 @@ namespace magnus
 		FillMissingNormals(mesh.vertices, indices);
 
 		std::vector<Surface> surfaces;
-		surfaces.push_back({ std::move(indices), MaterialFor(property, mesh) });
+		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, mesh) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		entry.look.passesSunlight = !settings_.distantShadows && IsDistantLod(property);

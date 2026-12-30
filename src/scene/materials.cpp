@@ -6,6 +6,7 @@
 #include "scene/game.h"
 
 #include <RE/B/BSLightingShaderMaterialEnvmap.h>
+#include <RE/B/BSMultiIndexTriShape.h>
 #include <RE/M/Misc.h>
 #include <RE/S/Setting.h>
 #include <RE/S/State.h>
@@ -63,6 +64,19 @@ namespace magnus
 	bool IsCovered(const RE::BSLightingShaderProperty& property)
 	{
 		return property.flags.any(Flag::kProjectedUV) && !property.flags.any(Flag::kSkinned);
+	}
+
+	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape)
+	{
+		static const REL::Relocation<const RE::NiRTTI*> lighting{ RE::NiRTTI_BSLightingShaderProperty };
+		if (shape.GetType() != RE::BSGeometry::Type::kMultiIndexTriShape)
+			return std::nullopt;
+		const auto& data = static_cast<const RE::BSMultiIndexTriShape&>(shape).GetMultiIndexTrishapeMaterialData();
+		const auto* property = data.additionalShaderProperty.get();
+		if (!property || property->GetRTTI() != lighting.get() || !property->material)
+			return std::nullopt;
+		const auto& numbers = data.materialParams;
+		return LaidOn{ static_cast<const RE::BSLightingShaderMaterialBase*>(property->material), { numbers.red, numbers.green, numbers.blue, numbers.alpha }, data.materialScale };
 	}
 
 	std::uint64_t GlowHash(const RE::BSLightingShaderProperty& property)
@@ -144,6 +158,23 @@ namespace magnus
 		return settled;
 	}
 
+	SettledCover MaterialLibrary::ImportSettled(const LaidOn& laidOn)
+	{
+		// The game cuts it off sharply. A little softness keeps its rim from flickering.
+		constexpr float kRim = 0.04f;
+		SettledCover    settled;
+		settled.rule = CoverRuleFrom(laidOn.numbers);
+		settled.albedo = Import(laidOn.material->diffuseTexture.get(), TextureUse::kColor);
+		settled.normal = Import(laidOn.material->normalTexture.get(), TextureUse::kNormal);
+		settled.noise = Import(RE::BSGraphics::State::GetSingleton()->defaultTextureProjNoiseMap.get(), TextureUse::kValues);
+		settled.pictureTiling = PictureTiling(laidOn.picturesPerUnit, laidOn.numbers.noiseTiling);
+		settled.heldOffByAlpha = true;
+		settled.edge = kRim;
+		log::debug("laid on: {}, from {:.2f}, noise {:.2f}, {:.4f} noise and {:.4f} pictures per unit", game::NameOf(laidOn.material->diffuseTexture.get()),
+			settled.rule.threshold, settled.rule.noiseAmount, settled.rule.tilesPerUnit, laidOn.picturesPerUnit);
+		return settled;
+	}
+
 	MaterialRef MaterialLibrary::Share(MaterialDescription description)
 	{
 		auto& entry = materials_[description.Hash()];
@@ -154,7 +185,7 @@ namespace magnus
 		return created;
 	}
 
-	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material)
+	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn)
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
@@ -165,6 +196,8 @@ namespace magnus
 		description.metalMap = ImportMetal(property, material);
 		if (IsCovered(property))
 			description.settled = ImportSettled(property);
+		else if (laidOn)
+			description.settled = ImportSettled(*laidOn);
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
 

@@ -21,6 +21,13 @@ TEST_CASE("only what faces straight up is covered at the highest facing")
 	CHECK(rule.noiseAmount == 0.0f);
 }
 
+TEST_CASE("a cover's own picture keeps its size beside the noise")
+{
+	CHECK(PictureTiling(0.01f, 0.02f) == doctest::Approx(0.5f));
+	CHECK(PictureTiling(0.01f, 0.0f) == 1.0f);
+	CHECK(PictureTiling(-1.0f, 0.02f) == 1.0f);
+}
+
 TEST_CASE("a broken cover shows nowhere")
 {
 	CHECK(CoverRuleFrom({ .falloffScale = std::numeric_limits<float>::quiet_NaN() }).threshold > 1.0f);

@@ -81,6 +81,8 @@ namespace magnus
 		// The alpha of the vertex colours keeps it off some parts. For distant things it makes the cover thicker instead.
 		bool  heldOffByAlpha{ false };
 		float thickenedByAlpha{ 0.0f };
+		// The range of slopes over which it fades in.
+		float edge{ 0.2f };
 	};
 
 	struct MaterialDescription

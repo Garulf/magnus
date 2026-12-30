@@ -129,7 +129,7 @@ namespace magnus
 		void LogProgress(std::chrono::duration<float, std::milli> walk);
 
 		// Ground keeps the weights of its textures in the mesh's vertex colours.
-		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, DecodedMesh& mesh);
+		MaterialRef MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, DecodedMesh& mesh);
 		MeshRef     ShareMesh(std::uint64_t hash, const DecodedMesh& mesh, std::span<const Surface> surfaces);
 
 		Runtime&                                              runtime_;

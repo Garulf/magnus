@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/cover.h"
 #include "core/settings.h"
 #include "remix/runtime.h"
 #include "scene/effects.h"
@@ -11,6 +12,7 @@
 
 #include <deque>
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -23,13 +25,22 @@ namespace magnus
 		std::uint32_t bands{ 0 };
 	};
 
+	// A second material that the game draws over a shape's own where it faces up, such as the moss of the forest.
+	struct LaidOn
+	{
+		const RE::BSLightingShaderMaterialBase* material;
+		GameCover                               numbers;
+		float                                   picturesPerUnit;
+	};
+	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape);
+
 	// Turns the game's lighting materials into Remix ones, sharing textures and equal materials.
 	class MaterialLibrary
 	{
 	public:
 		MaterialLibrary(Runtime& runtime, const Settings& settings);
 
-		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
+		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn);
 		MaterialRef ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers);
 
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material);
@@ -71,6 +82,7 @@ namespace magnus
 		TextureRef  ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp);
 		TextureRef  ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands);
 		SettledCover ImportSettled(const RE::BSLightingShaderProperty& property);
+		SettledCover ImportSettled(const LaidOn& laidOn);
 		MaterialRef  Share(MaterialDescription description);
 
 		Runtime&                                                   runtime_;
