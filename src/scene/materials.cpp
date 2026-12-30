@@ -189,14 +189,15 @@ namespace magnus
 		return created;
 	}
 
-	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare)
+	MaterialRef MaterialLibrary::For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare,
+		const BareSurface& surface)
 	{
 		MaterialDescription description;
 		description.litShare = litShare;
 		description.roughness = settings_.roughness;
 		description.albedo = IsSkin(material) ? ImportSkin(material) : Import(material.diffuseTexture.get(), TextureUse::kColor);
-		if (!property.flags.any(Flag::kModelSpaceNormals))
-			description.normal = Import(material.normalTexture.get(), TextureUse::kNormal);
+		description.normal = property.flags.any(Flag::kModelSpaceNormals) ? ImportRelief(material.normalTexture.get(), surface) :
+		                                                                    Import(material.normalTexture.get(), TextureUse::kNormal);
 		ApplyGloss(description, property, material);
 		ApplyMirror(description, property, material);
 		if (IsCovered(property))
@@ -298,6 +299,26 @@ namespace magnus
 				return view ? baker_.BakeSkin(*view, { tint, game::ViewOf(paint), game::ViewOf(detail) }) : nullptr;
 			});
 		return painted ? painted : Import(plain, TextureUse::kColor);
+	}
+
+	TextureRef MaterialLibrary::ImportRelief(const RE::NiSourceTexture* directions, const BareSurface& surface)
+	{
+		auto* view = game::ViewOf(directions);
+		if (!view || !settings_.relief)
+			return nullptr;
+		auto key = MixHash(HashText("relief"), IdentityOf(directions));
+		key = HashBytes(surface.vertices.data(), surface.vertices.size_bytes(), key);
+		if (auto shared = textures_[key].lock())
+			return shared;
+		Microsoft::WRL::ComPtr<ID3D11Device> device;
+		view->GetDevice(&device);
+		auto relief = ImportPainted(key, TextureUse::kNormal, 0, { Keep(directions) },
+			[this, directions, body = TextureBaker::Upload(*device.Get(), surface.vertices, surface.indices)]() -> TextureBaker::Picture {
+				auto* now = game::ViewOf(directions);
+				return now ? baker_.BakeRelief(*now, body) : nullptr;
+			});
+		log::debug("relief of '{}' for {} corners: {}", game::NameOf(directions), surface.indices.size(), relief != nullptr);
+		return relief;
 	}
 
 	void MaterialLibrary::ApplyGloss(MaterialDescription& description, const RE::BSLightingShaderProperty& property,
@@ -468,7 +489,7 @@ namespace magnus
 		const auto after = baker_.SmallestTexel(painted);
 		const auto before = copy ? baker_.SmallestTexel(*copy.Get()) : TextureBaker::Texel{};
 		log::debug("painted {} of '{}' at {}: smallest level ({}, {}, {}, {}) from ({}, {}, {}, {})",
-			fresh.use == TextureUse::kColor ? "colours" : "values", game::NameOf(picture), static_cast<const void*>(source),
+			fresh.use == TextureUse::kColor ? "colours" : fresh.use == TextureUse::kNormal ? "relief" : "values", game::NameOf(picture), static_cast<const void*>(source),
 			after[0], after[1], after[2], after[3], before[0], before[1], before[2], before[3]);
 	}
 

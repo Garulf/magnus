@@ -13,6 +13,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -34,13 +35,21 @@ namespace magnus
 	};
 	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape);
 
+	// The surface that a material is for, in the space of its model.
+	struct BareSurface
+	{
+		std::span<const SceneVertex>   vertices;
+		std::span<const std::uint32_t> indices;
+	};
+
 	// Turns the game's lighting materials into Remix ones, sharing textures and equal materials.
 	class MaterialLibrary
 	{
 	public:
 		MaterialLibrary(Runtime& runtime, const Settings& settings);
 
-		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare);
+		MaterialRef For(const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material, const std::optional<LaidOn>& laidOn, float litShare,
+			const BareSurface& surface);
 		MaterialRef ForTerrain(const RE::BSLightingShaderMaterialLandscape& material, const BlendedLayers& layers);
 
 		MaterialRef ForWater(const RE::BSWaterShaderMaterial& material, float current);
@@ -77,6 +86,7 @@ namespace magnus
 		TextureRef  ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint);
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
+		TextureRef  ImportRelief(const RE::NiSourceTexture* directions, const BareSurface& surface);
 		void        ApplyGloss(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		void        ApplyMirror(MaterialDescription& description, const RE::BSLightingShaderProperty& property, const RE::BSLightingShaderMaterialBase& material);
 		TextureRef  ImportMirroring(const RE::NiSourceTexture* metal, const RE::NiSourceTexture* room, const RE::NiSourceTexture* mask, std::uint32_t channel, float strength);

@@ -662,11 +662,12 @@ namespace magnus
 			property.flags.any(Flag::kExternalEmittance));
 	}
 
-	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, float litShare, DecodedMesh& mesh)
+	MaterialRef ShapeTracker::MaterialFor(const RE::BSLightingShaderProperty& property, const std::optional<LaidOn>& laidOn, float litShare, DecodedMesh& mesh,
+		std::span<const std::uint32_t> indices)
 	{
 		const auto& material = *MaterialOf(property);
 		if (!IsTerrain(material) || mesh.terrainWeights.empty())
-			return materials_.For(property, material, laidOn, litShare);
+			return materials_.For(property, material, laidOn, litShare, { mesh.vertices, indices });
 		const auto layers = LayersToBlend(mesh.terrainWeights);
 		StoreWeights(layers, mesh.terrainWeights, mesh.vertices);
 		return materials_.ForTerrain(static_cast<const RE::BSLightingShaderMaterialLandscape&>(material), layers);
@@ -721,7 +722,8 @@ namespace magnus
 		// The game's lamp hangs inside a torch, so the torch turns its back on it and stays dark. The traced lamp is a ball
 		// that reaches out of the torch.
 		constexpr float kLitByOwnLamp = 0.04f;
-		surfaces.push_back({ std::move(indices), MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh) });
+		auto            material = MaterialFor(property, laidOn, HoldsLamp(shape) ? kLitByOwnLamp : 1.0f, mesh, indices);
+		surfaces.push_back({ std::move(indices), std::move(material) });
 		ReportGlow(shape, property);
 		entry.look = LookOf(shape, property, vertexColors || options.hairTint);
 		if (!entry.skinned && !dynamic) {

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstddef>
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -65,7 +66,7 @@ namespace magnus
 		};
 		static_assert(sizeof(ValuesInput) % 16 == 0);
 
-		ComPtr<ID3DBlob> Compile(const char* name, const char* source)
+		ComPtr<ID3DBlob> Compile(const char* name, const char* source, const char* entry = "main", const char* target = "cs_5_0")
 		{
 			const auto module = LoadLibraryW(L"d3dcompiler_47.dll");
 			const auto compile = module ? std::bit_cast<pD3DCompile>(GetProcAddress(module, "D3DCompile")) : nullptr;
@@ -75,7 +76,7 @@ namespace magnus
 			}
 			ComPtr<ID3DBlob> code;
 			ComPtr<ID3DBlob> messages;
-			if (FAILED(compile(source, std::strlen(source), name, nullptr, nullptr, "main", "cs_5_0", 0, 0, &code, &messages))) {
+			if (FAILED(compile(source, std::strlen(source), name, nullptr, nullptr, entry, target, 0, 0, &code, &messages))) {
 				log::error("the {} shader did not compile: {}", name, messages ? static_cast<const char*>(messages->GetBufferPointer()) : "");
 				return nullptr;
 			}
@@ -253,6 +254,44 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 )";
 
+	const char* const TextureBaker::kReliefSource = R"(
+Texture2D<float4> directions : register(t0);
+SamplerState      smooth : register(s0);
+
+struct Corner
+{
+	float4 at : SV_Position;
+	float3 place : PLACE;
+	float3 normal : NORMAL;
+	float2 texel : TEXCOORD;
+};
+
+Corner Unfold(float3 place : POSITION, float3 normal : NORMAL, float2 texel : TEXCOORD)
+{
+	Corner corner;
+	corner.at = float4(texel.x * 2 - 1, 1 - texel.y * 2, 0.5, 1);
+	corner.place = place;
+	corner.normal = normal;
+	corner.texel = texel;
+	return corner;
+}
+
+float4 Paint(Corner corner) : SV_Target
+{
+	const float3 up = normalize(corner.normal);
+	const float3 along = ddx(corner.place);
+	const float3 flat = along - up * dot(up, along);
+	const float  size = length(flat);
+	if (!(size > 0))
+		return float4(0.5, 0.5, 1, 1);
+	const float3 right = flat / size;
+	const float3 across = cross(up, right);
+	const float3 down = dot(across, ddy(corner.place)) < 0 ? -across : across;
+	const float3 wanted = normalize(directions.Sample(smooth, corner.texel).xzy * 2 - 1);
+	return float4(float3(dot(wanted, right), dot(wanted, down), dot(wanted, up)) * 0.5 + 0.5, 1);
+}
+)";
+
 	const char* const TextureBaker::kValuesSource = R"(
 Texture2D<float4>        picture : register(t0);
 RWTexture2D<unorm float> target : register(u0);
@@ -274,7 +313,7 @@ void main(uint3 id : SV_DispatchThreadID)
 }
 )";
 
-	bool TextureBaker::Prepare(ID3D11Device& device, Shader& shader)
+	bool TextureBaker::PrepareSampler(ID3D11Device& device)
 	{
 		if (!sampler_) {
 			D3D11_SAMPLER_DESC smooth{};
@@ -283,11 +322,16 @@ void main(uint3 id : SV_DispatchThreadID)
 			smooth.MaxLOD = D3D11_FLOAT32_MAX;
 			device.CreateSamplerState(&smooth, &sampler_);
 		}
+		return sampler_ != nullptr;
+	}
+
+	bool TextureBaker::Prepare(ID3D11Device& device, Shader& shader)
+	{
 		if (!std::exchange(shader.attempted, true)) {
 			if (const auto code = Compile(shader.name, shader.source))
 				device.CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &shader.compiled);
 		}
-		return shader.compiled && sampler_;
+		return shader.compiled && PrepareSampler(device);
 	}
 
 	template <class InputOfLevel>
@@ -384,6 +428,95 @@ void main(uint3 id : SV_DispatchThreadID)
 		return Run(*device.Get(), job, [&](UINT level) {
 			return MirrorInput{ first + level, painted.channel, SizeAt(job.width, level), SizeAt(job.height, level), painted.strength };
 		});
+	}
+
+	bool TextureBaker::PrepareRelief(ID3D11Device& device)
+	{
+		if (!std::exchange(reliefAttempted_, true)) {
+			const auto unfold = Compile("relief", kReliefSource, "Unfold", "vs_5_0");
+			const auto paint = Compile("relief", kReliefSource, "Paint", "ps_5_0");
+			if (unfold && paint) {
+				const D3D11_INPUT_ELEMENT_DESC corner[]{
+					{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(SceneVertex, position), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+					{ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offsetof(SceneVertex, normal), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+					{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, offsetof(SceneVertex, texcoord), D3D11_INPUT_PER_VERTEX_DATA, 0 },
+				};
+				device.CreateVertexShader(unfold->GetBufferPointer(), unfold->GetBufferSize(), nullptr, &unfold_);
+				device.CreatePixelShader(paint->GetBufferPointer(), paint->GetBufferSize(), nullptr, &relief_);
+				device.CreateInputLayout(corner, static_cast<UINT>(std::size(corner)), unfold->GetBufferPointer(), unfold->GetBufferSize(), &corners_);
+				const CD3D11_RASTERIZER_DESC bothSides(D3D11_FILL_SOLID, D3D11_CULL_NONE, FALSE, 0, 0.0f, 0.0f, TRUE, FALSE, FALSE, FALSE);
+				device.CreateRasterizerState(&bothSides, &bothSides_);
+			}
+		}
+		return unfold_ && relief_ && corners_ && bothSides_ && PrepareSampler(device);
+	}
+
+	TextureBaker::Body TextureBaker::Upload(ID3D11Device& device, std::span<const SceneVertex> vertices, std::span<const std::uint32_t> indices)
+	{
+		const auto upload = [&device](const void* data, std::size_t bytes, UINT use) {
+			ComPtr<ID3D11Buffer>         buffer;
+			const D3D11_BUFFER_DESC      layout{ static_cast<UINT>(bytes), D3D11_USAGE_IMMUTABLE, use, 0, 0, 0 };
+			const D3D11_SUBRESOURCE_DATA content{ data, 0, 0 };
+			device.CreateBuffer(&layout, &content, &buffer);
+			return buffer;
+		};
+		return { upload(vertices.data(), vertices.size_bytes(), D3D11_BIND_VERTEX_BUFFER), upload(indices.data(), indices.size_bytes(), D3D11_BIND_INDEX_BUFFER),
+			static_cast<UINT>(indices.size()) };
+	}
+
+	TextureBaker::Picture TextureBaker::BakeRelief(ID3D11ShaderResourceView& directions, const Body& body)
+	{
+		ComPtr<ID3D11Device> device;
+		directions.GetDevice(&device);
+		const auto source = DescribePicture(directions);
+		if (!source || !body.vertices || !body.indices || !PrepareRelief(*device.Get()))
+			return nullptr;
+
+		const UINT                       first = FirstLevel(*source);
+		const CD3D11_TEXTURE2D_DESC      description(DXGI_FORMAT_R8G8B8A8_UNORM, SizeAt(source->Width, first), SizeAt(source->Height, first), 1, 0,
+			D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0, 1, 0, D3D11_RESOURCE_MISC_GENERATE_MIPS);
+		Picture                          target;
+		ComPtr<ID3D11RenderTargetView>   canvas;
+		ComPtr<ID3D11ShaderResourceView> levels;
+		ComPtr<ID3D11DeviceContext>      recorder;
+		if (FAILED(device->CreateTexture2D(&description, nullptr, &target)) || FAILED(device->CreateRenderTargetView(target.Get(), nullptr, &canvas)) ||
+			FAILED(device->CreateShaderResourceView(target.Get(), nullptr, &levels)) || FAILED(device->CreateDeferredContext(0, &recorder)))
+			return nullptr;
+
+		auto*           view = &directions;
+		constexpr float kSmooth[]{ 0.5f, 0.5f, 1.0f, 1.0f };
+		constexpr UINT  kStride = sizeof(SceneVertex);
+		constexpr UINT  kStart = 0;
+		recorder->ClearRenderTargetView(canvas.Get(), kSmooth);
+		recorder->OMSetRenderTargets(1, canvas.GetAddressOf(), nullptr);
+		recorder->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		recorder->IASetInputLayout(corners_.Get());
+		recorder->IASetVertexBuffers(0, 1, body.vertices.GetAddressOf(), &kStride, &kStart);
+		recorder->IASetIndexBuffer(body.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
+		recorder->VSSetShader(unfold_.Get(), nullptr, 0);
+		recorder->PSSetShader(relief_.Get(), nullptr, 0);
+		recorder->PSSetShaderResources(0, 1, &view);
+		recorder->PSSetSamplers(0, 1, sampler_.GetAddressOf());
+		recorder->RSSetState(bothSides_.Get());
+		// Drawn around its place first, so that filtering at the seams finds skin and not the empty canvas.
+		constexpr std::array<std::array<float, 2>, 9> kShifts{ { { -2, -2 }, { 2, -2 }, { -2, 2 }, { 2, 2 }, { -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 }, { 0, 0 } } };
+		for (const auto& shift : kShifts) {
+			const CD3D11_VIEWPORT viewport(shift[0], shift[1], static_cast<float>(description.Width), static_cast<float>(description.Height));
+			recorder->RSSetViewports(1, &viewport);
+			recorder->DrawIndexed(body.indexCount, 0, 0);
+		}
+		recorder->OMSetRenderTargets(0, nullptr, nullptr);
+		recorder->GenerateMips(levels.Get());
+
+		ComPtr<ID3D11CommandList>   recorded;
+		ComPtr<ID3D11DeviceContext> context;
+		if (FAILED(recorder->FinishCommandList(FALSE, &recorded)))
+			return nullptr;
+		device->GetImmediateContext(&context);
+		// See Run. The game's own state comes back after the list.
+		context->Flush();
+		context->ExecuteCommandList(recorded.Get(), TRUE);
+		return target;
 	}
 
 	TextureBaker::Picture TextureBaker::BakeValues(ID3D11ShaderResourceView& picture, const Ramp& ramp)

@@ -29,6 +29,7 @@ namespace magnus
 		float roughness{ 0.8f };
 		bool  gloss{ true };
 		float metal{ 1.0f };
+		bool  relief{ true };
 		float glow{ 0.125f };
 		float windowGlow{ 0.002f };
 		float leafLight{ 1.0f };

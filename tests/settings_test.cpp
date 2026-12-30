@@ -41,6 +41,7 @@ TEST_CASE("numbers are held to their range")
 	CHECK(ParseSettings("[Materials]\nLeafLight=0").leafLight == 0.0f);
 	CHECK(ParseSettings("[Scene]\nRiverFlow=2").riverFlow == 2.0f);
 	CHECK(ParseSettings("[Materials]\nMetal=9").metal == 4.0f);
+	CHECK_FALSE(ParseSettings("[Materials]\nRelief=0").relief);
 	CHECK(ParseSettings("[Scene]\nGrassWind=0").grassWind == 0.0f);
 	CHECK(ParseSettings("[Scene]\nTreeWind=0.5").treeWind == 0.5f);
 	CHECK(ParseSettings("[Picture]\nNightExposure=2").nightExposure == 2.0f);

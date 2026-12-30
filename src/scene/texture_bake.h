@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/geometry.h"
+#include "core/mesh_decode.h"
 
 #include <d3d11.h>
 #include <wrl/client.h>
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace magnus
 {
@@ -54,11 +56,23 @@ namespace magnus
 			float exponent{ 1.0f };
 		};
 
+		// The triangles of a body, kept on the graphics card.
+		struct Body
+		{
+			Microsoft::WRL::ComPtr<ID3D11Buffer> vertices;
+			Microsoft::WRL::ComPtr<ID3D11Buffer> indices;
+			UINT                                 indexCount{ 0 };
+		};
+		static Body Upload(ID3D11Device& device, std::span<const SceneVertex> vertices, std::span<const std::uint32_t> indices);
+
 		// These give null when the graphics card refuses, and leave the game's own graphics state as it was.
 		Picture BakePalette(ID3D11ShaderResourceView& mask, ID3D11ShaderResourceView& palette, const Lookup& lookup);
 		Picture BakeSkin(ID3D11ShaderResourceView& skin, const SkinTone& tone);
 		// Adds the average of the room to the colour, as light and shade act on both alike in the game.
 		Picture BakeMirror(ID3D11ShaderResourceView& metal, const PaintedRoom& painted);
+		// The game's pictures of skin hold directions in the space of the whole body. The runtime wants them beside the
+		// smooth surface, so the body is unfolded over its picture.
+		Picture BakeRelief(ID3D11ShaderResourceView& directions, const Body& body);
 		// The one texel or few that a whole picture shrinks to, for the log: waits for the graphics card.
 		using Texel = std::array<std::uint8_t, 4>;
 		Texel SmallestTexel(ID3D11Texture2D& picture);
@@ -89,10 +103,13 @@ namespace magnus
 		template <class InputOfLevel>
 		Picture Run(ID3D11Device& device, const Job& job, InputOfLevel&& inputOf);
 		bool    Prepare(ID3D11Device& device, Shader& shader);
+		bool    PrepareSampler(ID3D11Device& device);
+		bool    PrepareRelief(ID3D11Device& device);
 
 		static const char* const kPaletteSource;
 		static const char* const kSkinSource;
 		static const char* const kMirrorSource;
+		static const char* const kReliefSource;
 		static const char* const kValuesSource;
 
 		Shader                                     palette_{ "palette", kPaletteSource };
@@ -100,5 +117,11 @@ namespace magnus
 		Shader                                     mirror_{ "mirror", kMirrorSource };
 		Shader                                     values_{ "values", kValuesSource };
 		Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler_;
+
+		Microsoft::WRL::ComPtr<ID3D11VertexShader>    unfold_;
+		Microsoft::WRL::ComPtr<ID3D11PixelShader>     relief_;
+		Microsoft::WRL::ComPtr<ID3D11InputLayout>     corners_;
+		Microsoft::WRL::ComPtr<ID3D11RasterizerState> bothSides_;
+		bool                                          reliefAttempted_{ false };
 	};
 }

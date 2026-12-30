@@ -79,6 +79,7 @@ namespace magnus
 			{ "materials.roughness", Bind(settings.roughness, 0.0f, 1.0f) },
 			{ "materials.gloss", Bind(settings.gloss) },
 			{ "materials.metal", Bind(settings.metal, 0.0f, 4.0f) },
+			{ "materials.relief", Bind(settings.relief) },
 			{ "materials.glow", Bind(settings.glow, 0.0f, 100.0f) },
 			{ "materials.windowglow", Bind(settings.windowGlow, 0.0f, 100.0f) },
 			{ "materials.leaflight", Bind(settings.leafLight, 0.0f, 3.0f) },
