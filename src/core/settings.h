@@ -27,7 +27,7 @@ namespace magnus
 		bool  gloss{ true };
 		float metal{ 1.0f };
 		float glow{ 0.125f };
-		float windowGlow{ 0.004f };
+		float windowGlow{ 0.002f };
 		int   maxTextureSize{ 2048 };
 
 		bool  lights{ true };
@@ -38,7 +38,7 @@ namespace magnus
 		bool  fog{ true };
 
 		float interiorExposure{ -1.5f };
-		float dayExposure{ 0.3f };
+		float dayExposure{ 0.1f };
 		float nightExposure{ 1.3f };
 		bool  grade{ true };
 	};

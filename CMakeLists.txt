@@ -14,6 +14,7 @@ add_library(magnus_core STATIC
 	src/core/effect.cpp
 	src/core/fog.cpp
 	src/core/gloss.cpp
+	src/core/grade.cpp
 	src/core/copies.cpp
 	src/core/distant_land.cpp
 	src/core/geometry.cpp

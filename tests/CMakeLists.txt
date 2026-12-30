@@ -12,6 +12,7 @@ add_executable(magnus_tests
 	effect_test.cpp
 	fog_test.cpp
 	gloss_test.cpp
+	grade_test.cpp
 	work_budget_test.cpp
 	copies_test.cpp
 	distant_land_test.cpp
