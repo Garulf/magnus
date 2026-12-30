@@ -1,6 +1,7 @@
 #include "scene/copies.h"
 
 #include "core/hash.h"
+#include "core/mesh_decode.h"
 #include "log.h"
 #include "scene/game.h"
 
@@ -13,6 +14,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace magnus
 {
@@ -65,9 +67,21 @@ namespace magnus
 			return { static_cast<const std::uint16_t*>(buffer.m_data), static_cast<std::uint32_t>(buffer.byteWidth) / sizeof(std::uint16_t) };
 		}
 
-		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSShaderProperty& property)
+		std::pair<float, float> BrightnessRange(std::span<const std::uint16_t> halves, std::size_t stride)
+		{
+			constexpr std::size_t kBrightness = 3;
+			std::pair range{ std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest() };
+			for (std::size_t i = kBrightness; i < halves.size(); i += stride) {
+				const float value = HalfToFloat(halves[i]);
+				range = { std::min(range.first, value), std::max(range.second, value) };
+			}
+			return range;
+		}
+
+		InstanceLook LookOf(const RE::BSMultiStreamInstanceTriShape& shape, const RE::BSShaderProperty& property, float brightness)
 		{
 			InstanceLook look;
+			look.brightness = brightness;
 			if (const auto* alpha = shape.GetGeometryRuntimeData().alphaProperty.get())
 				look.alpha = DecodeAlpha(alpha->alphaFlags, alpha->alphaThreshold);
 			// Blades and trees are cut out of their texture. Blending would only soften their edges, for many more rays.
@@ -102,12 +116,25 @@ namespace magnus
 
 	void CopiesTracker::Clear()
 	{
-		for (const auto& [buffer, placed] : groups_) {
-			if (placed.retained)
-				runtime_.DestroyRetained(placed.retained);
-		}
+		for (auto& [buffer, placed] : groups_)
+			Remove(placed);
 		groups_.clear();
 		tufts_.clear();
+	}
+
+	void CopiesTracker::Show(Placed& placed, bool visible)
+	{
+		for (const auto& stand : placed.stands)
+			runtime_.ShowRetained(stand.retained, visible);
+		placed.visible = visible;
+	}
+
+	void CopiesTracker::Remove(Placed& placed)
+	{
+		for (const auto& stand : placed.stands)
+			runtime_.DestroyRetained(stand.retained);
+		placed.stands.clear();
+		placed.visible = false;
 	}
 
 	void CopiesTracker::BeginFrame()
@@ -118,14 +145,12 @@ namespace magnus
 		windTimer_ = RE::BSShaderManager::State::GetSingleton().timerValues[kGameTimer];
 	}
 
-	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property, CopiedThing thing)
+	CopiesTracker::Tuft CopiesTracker::TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property)
 	{
-		// Blades face the sky here to look even, which gives them more sun than upright ones get.
-		constexpr float kLitShareOfGrass = 0.6f;
 		const auto* buffers = shape.GetGeometryRuntimeData().rendererData;
 		if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
 			return {};
-		const auto material = materials_.ForCopies(property.GetBaseTexture(), thing == CopiedThing::kGrass ? kLitShareOfGrass : 1.0f);
+		const auto material = materials_.ForCopies(property.GetBaseTexture());
 		const auto& counts = shape.GetTrishapeRuntimeData();
 		const auto  source = MixHash(HashText("copies"), reinterpret_cast<std::uintptr_t>(buffers->vertexBuffer));
 		const auto  sized = MixHash(source, (std::uint64_t{ counts.vertexCount } << 32) | counts.triangleCount);
@@ -161,37 +186,49 @@ namespace magnus
 		auto&       property = *shape.GetGeometryRuntimeData().shaderProperty;
 		const auto  halves = HalvesOf(group);
 		const auto  stride = halves.size() / group.instanceCount;
-		auto        copies = thing == CopiedThing::kGrass ? DecodeTufts(halves, stride, property.flags.any(Flag::kUniformScale)) :
-		                                                        DecodeDistantTrees(halves, stride);
+		if (stride == 0)
+			return;
+
+		std::vector<ShadedTufts> shades;
+		if (thing == CopiedThing::kGrass)
+			shades = DecodeTufts(halves, stride, property.flags.any(Flag::kUniformScale));
+		else if (auto trees = DecodeDistantTrees(halves, stride); !trees.empty())
+			shades.push_back({ 1.0f, std::move(trees) });
+
 		const auto  world = game::ToGameTransform(shape.world);
 		const char* name = shape.name.c_str();
 		if (settings_.verboseLog) {
-			const auto at = copies.empty() ? Vec3{} : world.Apply(copies.front().Apply({}));
-			log::debug("{} '{}': {} of {} copies, {} halves each, first at ({:.0f}, {:.0f}, {:.0f}), box ({:.0f}, {:.0f}, {:.0f}) by ({:.0f}, {:.0f}, {:.0f}), seen from {:.0f}",
-				thing == CopiedThing::kGrass ? "grass" : "distant tree", name ? name : "", copies.size(), group.instanceCount, stride,
+			const auto at = shades.empty() ? Vec3{} : world.Apply(shades.front().copies.front().Apply({}));
+			const auto [darkest, brightest] = BrightnessRange(halves, stride);
+			log::debug("{} '{}': {} copies in {} shades, {:.2f} to {:.2f}, {} halves each, first at ({:.0f}, {:.0f}, {:.0f}), box ({:.0f}, {:.0f}, {:.0f}) by ({:.0f}, {:.0f}, {:.0f}), seen from {:.0f}",
+				thing == CopiedThing::kGrass ? "grass" : "distant tree", name ? name : "", group.instanceCount, shades.size(), darkest, brightest, stride,
 				at.x, at.y, at.z, group.center.x, group.center.y, group.center.z, group.size.x, group.size.y, group.size.z,
 				shape.GetMultiStreamTrishapeRuntimeData().renderDistance);
 		}
-		if (copies.empty())
+		if (shades.empty())
 			return;
-		const auto tuft = TuftOf(shape, property, thing);
+		const auto tuft = TuftOf(shape, property);
 		placed.mesh = tuft.mesh;
 		if (!placed.mesh)
 			return;
-		placed.retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property), copies);
-		placed.visible = placed.retained != 0;
-		if (thing != CopiedThing::kGrass || !tuft.bend.Bends() || settings_.grassWind <= 0.0f)
+		placed.leans = thing == CopiedThing::kGrass && tuft.bend.Bends() && settings_.grassWind > 0.0f;
+		for (auto& [brightness, copies] : shades) {
+			const auto retained = runtime_.CreateRetained(*placed.mesh, ToTraced(world), LookOf(shape, property, brightness), copies);
+			if (retained)
+				placed.stands.push_back({ retained, brightness, placed.leans ? std::move(copies) : std::vector<Affine>{} });
+		}
+		placed.visible = !placed.stands.empty();
+		if (!placed.leans)
 			return;
 		placed.wavePeriod = static_cast<const RE::BSGrassShaderProperty&>(property).GetGrassRuntimeData().wavePeriod;
 		placed.bend = tuft.bend;
-		placed.copies = std::move(copies);
 		log::debug("grass bends {:.3f} at the ground and {:.4f} per unit of height, wave period {:.2f}, wind {:.1f}", placed.bend.atGround,
 			placed.bend.perHeight, placed.wavePeriod, windStrength_);
 	}
 
 	void CopiesTracker::Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance)
 	{
-		if (!placed.retained || placed.copies.empty())
+		if (!placed.leans)
 			return;
 		const float strength = windStrength_ * FadeToStill(distance, kLeansWithin);
 		const float time = GrassWindTime(windTimer_, placed.wavePeriod);
@@ -199,8 +236,9 @@ namespace magnus
 		if (strength > 0.0f || placed.leaning) {
 			const auto      world = game::ToGameTransform(shape.world);
 			const GrassLean lean{ placed.bend, strength, time, placed.leaning ? placed.windTime : time, world.translation.x + world.translation.y };
-			runtime_.LeanRetained(placed.retained, lean, *placed.mesh, ToTraced(world), LookOf(shape, *shape.GetGeometryRuntimeData().shaderProperty),
-				placed.copies);
+			const auto&     property = *shape.GetGeometryRuntimeData().shaderProperty;
+			for (const auto& stand : placed.stands)
+				runtime_.LeanRetained(stand.retained, lean, *placed.mesh, ToTraced(world), LookOf(shape, property, stand.brightness), stand.copies);
 		}
 		placed.leaning = strength > 0.0f;
 		placed.windTime = time;
@@ -230,10 +268,8 @@ namespace magnus
 			}
 			auto& placed = found->second;
 			placed.lastSeen = frame_;
-			if (placed.retained && !placed.visible) {
-				runtime_.ShowRetained(placed.retained, true);
-				placed.visible = true;
-			}
+			if (!placed.visible)
+				Show(placed, true);
 			Lean(placed, shape, distance);
 		}
 	}
@@ -242,16 +278,13 @@ namespace magnus
 	{
 		for (auto it = groups_.begin(); it != groups_.end();) {
 			auto& placed = it->second;
-			if (placed.lastSeen != frame_ && placed.visible) {
-				runtime_.ShowRetained(placed.retained, false);
-				placed.visible = false;
-			}
+			if (placed.lastSeen != frame_ && placed.visible)
+				Show(placed, false);
 			if (frame_ - placed.lastSeen <= kForgetAfterFrames) {
 				++it;
 				continue;
 			}
-			if (placed.retained)
-				runtime_.DestroyRetained(placed.retained);
+			Remove(placed);
 			it = groups_.erase(it);
 		}
 		std::erase_if(tufts_, [](const auto& tuft) { return tuft.second.mesh.expired(); });

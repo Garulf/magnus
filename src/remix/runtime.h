@@ -172,6 +172,8 @@ namespace magnus
 		bool                           doubleSided{ false };
 		bool                           vertexColors{ false };
 		bool                           vertexAlpha{ false };
+		// Darkens the texture, as the game does it: on the values it shows, from 0 to 1.
+		float brightness{ 1.0f };
 		// Solid to the eye, but the sun shines through it. Only while the runtime's shadows of blended surfaces are off.
 		bool passesSunlight{ false };
 	};

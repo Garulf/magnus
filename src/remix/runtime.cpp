@@ -81,6 +81,12 @@ namespace magnus
 			return function != nullptr;
 		}
 
+		std::uint32_t OpaqueGrey(float brightness)
+		{
+			const auto level = static_cast<std::uint32_t>(std::lround(std::clamp(brightness, 0.0f, 1.0f) * 255.0f));
+			return 0xFF000000u | (level * 0x010101u);
+		}
+
 		remixapi_InstanceInfoBlendEXT DescribeBlend(const InstanceLook& look)
 		{
 			remixapi_InstanceInfoBlendEXT blend{};
@@ -97,7 +103,8 @@ namespace magnus
 			blend.textureAlphaArg1Source = kArgumentTexture;
 			blend.textureAlphaArg2Source = look.vertexAlpha ? kArgumentVertexColor : kArgumentNone;
 			blend.textureAlphaOperation = look.vertexAlpha ? kModulate : kSelectFirstArgument;
-			blend.tFactor = 0xFFFFFFFFu;
+			blend.tFactor = OpaqueGrey(look.brightness);
+			blend.isTextureFactorBlend = look.brightness < 1.0f;
 			blend.writeMask = kWriteAllChannels;
 			if (look.passesSunlight && !look.alpha.blend) {
 				blend.alphaBlendEnabled = true;

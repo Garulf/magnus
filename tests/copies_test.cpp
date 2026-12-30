@@ -3,6 +3,8 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <span>
+#include <vector>
 
 using namespace magnus;
 
@@ -25,14 +27,32 @@ TEST_CASE("a tuft of grass stands, turns and grows as the game's shader has it")
 {
 	const auto tufts = DecodeTufts(kTuft, kHalvesPerTuft, false);
 	REQUIRE(tufts.size() == 1);
-	CHECK(tufts[0].Apply({ 0, 0, 0 }) == Vec3{ 100, 2, 1 });
-	CHECK(tufts[0].Apply({ 1, 0, 0 }) == Vec3{ 100, 3, 1 });
-	CHECK(tufts[0].Apply({ 0, 1, 2 }) == Vec3{ 99, 2, 4 });
+	REQUIRE(tufts[0].copies.size() == 1);
+	const auto& tuft = tufts[0].copies[0];
+	CHECK(tuft.Apply({ 0, 0, 0 }) == Vec3{ 100, 2, 1 });
+	CHECK(tuft.Apply({ 1, 0, 0 }) == Vec3{ 100, 3, 1 });
+	CHECK(tuft.Apply({ 0, 1, 2 }) == Vec3{ 99, 2, 4 });
 }
 
 TEST_CASE("evenly scaled grass grows in width too")
 {
-	CHECK(DecodeTufts(kTuft, kHalvesPerTuft, true)[0].Apply({ 2, 0, 0 }) == Vec3{ 100, 5, 1 });
+	CHECK(DecodeTufts(kTuft, kHalvesPerTuft, true).at(0).copies.at(0).Apply({ 2, 0, 0 }) == Vec3{ 100, 5, 1 });
+}
+
+TEST_CASE("tufts are sorted by how dark the game draws them")
+{
+	std::vector<std::uint16_t> three;
+	for (const auto brightness : { kTwo, kHalf, kOne }) {
+		auto tuft = kTuft;
+		tuft[3] = brightness;
+		three.insert(three.end(), tuft.begin(), tuft.end());
+	}
+	const auto shades = DecodeTufts(three, kHalvesPerTuft, false);
+	REQUIRE(shades.size() == 2);
+	CHECK(shades[0].brightness == 0.5f);
+	CHECK(shades[0].copies.size() == 1);
+	CHECK(shades[1].brightness == 1.0f);
+	CHECK(shades[1].copies.size() == 2);
 }
 
 TEST_CASE("broken and half-written tufts are left out")

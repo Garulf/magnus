@@ -373,12 +373,11 @@ namespace magnus
 		return Share(std::move(description));
 	}
 
-	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture, float litShare)
+	MaterialRef MaterialLibrary::ForCopies(const RE::NiSourceTexture* picture)
 	{
 		MaterialDescription description;
 		description.roughness = settings_.roughness;
 		description.reflectivity = kDull;
-		description.litShare = litShare;
 		description.albedo = Import(picture, TextureUse::kColor);
 		description.clampU = description.clampV = true;
 		return Share(std::move(description));

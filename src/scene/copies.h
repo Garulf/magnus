@@ -49,17 +49,25 @@ namespace magnus
 	private:
 		using Group = RE::BSMultiStreamInstanceTriShape::InstanceGroup;
 
+		// The copies of a group that share a brightness.
+		struct Stand
+		{
+			Runtime::RetainedHandle retained{ 0 };
+			float                   brightness{ 1.0f };
+			// Only for grass that leans in the wind.
+			std::vector<Affine> copies;
+		};
+
 		struct Placed
 		{
 			// Keeps the address from standing for another buffer.
 			Microsoft::WRL::ComPtr<ID3D11Buffer> source;
 			MeshRef                              mesh;
-			Runtime::RetainedHandle              retained{ 0 };
+			std::vector<Stand>                   stands;
 			std::uint64_t                        lastSeen{ 0 };
 			bool                                 visible{ false };
 
-			// Only for grass that leans in the wind.
-			std::vector<Affine> copies;
+			bool                leans{ false };
 			BladeBend           bend;
 			float               wavePeriod{ 0.0f };
 			float               windTime{ 0.0f };
@@ -77,7 +85,9 @@ namespace magnus
 			BladeBend           bend;
 		};
 
-		Tuft    TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property, CopiedThing thing);
+		Tuft    TuftOf(RE::BSMultiStreamInstanceTriShape& shape, RE::BSShaderProperty& property);
+		void    Show(Placed& placed, bool visible);
+		void    Remove(Placed& placed);
 		void    Place(Placed& placed, const Group& group, RE::BSMultiStreamInstanceTriShape& shape, CopiedThing thing);
 		void    Lean(Placed& placed, const RE::BSMultiStreamInstanceTriShape& shape, float distance);
 
