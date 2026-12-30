@@ -58,12 +58,12 @@ namespace magnus
 
 	LeafFlutter FlutterOf(const TreeWind& tree)
 	{
-		constexpr float kTimerPace = 6.0f;
+		constexpr float kStepsPerSecond = 6.0f;
 		constexpr float kTurnsPerStep = 0.1f;
 		// The game lays a second wave with a tenth of the height over the first.
 		constexpr float kBothWaves = 1.1f;
 
-		const float turns = tree.frequency * tree.magnitude * tree.timer * kTimerPace * kTurnsPerStep;
+		const float turns = tree.frequency * tree.magnitude * tree.seconds * kStepsPerSecond * kTurnsPerStep;
 		if (!std::isfinite(turns) || !std::isfinite(tree.amplitude))
 			return {};
 		return { std::fmod(turns, 1.0f) * 2.0f * std::numbers::pi_v<float>, std::max(tree.amplitude, 0.0f) * kBothWaves };

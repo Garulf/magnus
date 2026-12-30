@@ -90,6 +90,7 @@ namespace magnus
 			// Whether its vertices carry the weights of leaves in the wind.
 			bool                          leafy{ false };
 			bool                          fluttering{ false };
+			float                         leafTime{ 0.0f };
 			// Set for what the player holds in first person.
 			std::optional<Vec3>           handsShift;
 		};

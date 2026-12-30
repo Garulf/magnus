@@ -40,12 +40,12 @@ namespace magnus
 		float width{ 0.0f };
 	};
 
-	// What the game keeps for a tree. The timer stands still while the game does not show the tree.
+	// What the game keeps for a tree. Its own timer hardly moves while the game does not draw the tree, so the time is ours.
 	struct TreeWind
 	{
 		float amplitude{ 0.0f };
 		float frequency{ 0.0f };
-		float timer{ 0.0f };
+		float seconds{ 0.0f };
 		float magnitude{ 0.0f };
 	};
 

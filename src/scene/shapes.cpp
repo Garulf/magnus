@@ -6,6 +6,7 @@
 
 #include <RE/B/BSLeafAnimNode.h>
 #include <RE/B/BSLightingShaderMaterialHairTint.h>
+#include <RE/M/Misc.h>
 
 #include <algorithm>
 #include <cmath>
@@ -786,7 +787,8 @@ namespace magnus
 			return;
 		const auto& leaves = tree->GetLeafAnimRuntimeData();
 		const Vec3  away = game::ToVec3(entry.shape->world.translate) - eye_;
-		auto        flutter = FlutterOf({ leaves.leafAmplitudeRefr, leaves.leafFrequency, leaves.runningTime, windMagnitude_ });
+		entry.leafTime = entry.fluttering ? entry.leafTime + RE::GetSecondsSinceLastFrame() : leaves.runningTime;
+		auto        flutter = FlutterOf({ leaves.leafAmplitudeRefr, leaves.leafFrequency, entry.leafTime, windMagnitude_ });
 		flutter.width *= settings_.treeWind * FadeToStill(std::sqrt(Dot(away, away)), kFluttersWithin);
 		// Leaves that just came to a rest are told so once.
 		if (flutter.width > 0.0f || entry.fluttering)
