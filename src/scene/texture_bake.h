@@ -46,6 +46,10 @@ namespace magnus
 		// These give null when the graphics card refuses, and leave the game's own graphics state as it was.
 		Picture BakePalette(ID3D11ShaderResourceView& mask, ID3D11ShaderResourceView& palette, const Lookup& lookup);
 		Picture BakeSkin(ID3D11ShaderResourceView& skin, const SkinTone& tone);
+		// The one texel or few that a whole picture shrinks to, for the log: waits for the graphics card.
+		using Texel = std::array<std::uint8_t, 4>;
+		Texel SmallestTexel(ID3D11Texture2D& picture);
+
 		Picture BakeValues(ID3D11ShaderResourceView& picture, const Ramp& ramp);
 
 	private:

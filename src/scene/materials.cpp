@@ -289,6 +289,16 @@ namespace magnus
 		return imported;
 	}
 
+	void MaterialLibrary::ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh)
+	{
+		auto&      source = *fresh.sources.front().Get();
+		const auto copy = baker_.BakePalette(source, source, {});
+		const auto after = baker_.SmallestTexel(painted);
+		const auto before = copy ? baker_.SmallestTexel(*copy.Get()) : TextureBaker::Texel{};
+		log::debug("painted {}: smallest level ({}, {}, {}, {}) from ({}, {}, {}, {})", fresh.use == TextureUse::kColor ? "colours" : "values",
+			after[0], after[1], after[2], after[3], before[0], before[1], before[2], before[3]);
+	}
+
 	void MaterialLibrary::PaintAgain()
 	{
 		constexpr std::uint64_t kFramesToFill = 120;
@@ -299,8 +309,11 @@ namespace magnus
 			fresh_.pop_front();
 			const auto texture = fresh.texture.lock();
 			const auto painted = texture ? fresh.paint() : nullptr;
-			if (painted)
-				runtime_.ReplacePicture(*texture, painted.Get(), fresh.use, fresh.maxSize);
+			if (!painted)
+				continue;
+			runtime_.ReplacePicture(*texture, painted.Get(), fresh.use, fresh.maxSize);
+			if (settings_.verboseLog)
+				ReportPainting(*painted.Get(), fresh);
 		}
 	}
 

@@ -59,6 +59,7 @@ namespace magnus
 			Painter                paint;
 		};
 
+		void        ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh);
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
 		// The sources live as long as the texture, so that their addresses in its key name nothing else meanwhile.
 		TextureRef  ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint);

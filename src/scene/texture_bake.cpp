@@ -334,4 +334,33 @@ void main(uint3 id : SV_DispatchThreadID)
 			return ValuesInput{ first + level, ramp.channel, ramp.black, ramp.white };
 		});
 	}
+
+	TextureBaker::Texel TextureBaker::SmallestTexel(ID3D11Texture2D& picture)
+	{
+		ComPtr<ID3D11Device>        device;
+		ComPtr<ID3D11DeviceContext> context;
+		picture.GetDevice(&device);
+		device->GetImmediateContext(&context);
+
+		D3D11_TEXTURE2D_DESC description;
+		picture.GetDesc(&description);
+		const UINT smallest = description.MipLevels - 1;
+		description.Width = SizeAt(description.Width, smallest);
+		description.Height = SizeAt(description.Height, smallest);
+		description.MipLevels = 1;
+		description.Usage = D3D11_USAGE_STAGING;
+		description.BindFlags = 0;
+		description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		Texel                    texel{};
+		Picture                  readable;
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		if (FAILED(device->CreateTexture2D(&description, nullptr, &readable)))
+			return texel;
+		context->CopySubresourceRegion(readable.Get(), 0, 0, 0, 0, &picture, smallest, nullptr);
+		if (FAILED(context->Map(readable.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+			return texel;
+		std::memcpy(texel.data(), mapped.pData, description.Format == DXGI_FORMAT_R8_UNORM ? 1 : texel.size());
+		context->Unmap(readable.Get(), 0);
+		return texel;
+	}
 }
