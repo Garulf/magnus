@@ -46,7 +46,7 @@ namespace magnus
 		Vec3 light{};
 	};
 
-	// How far the sun follows the game's light and not its disc: 0 at sunrise, sunset and night, 1 from an hour into the day.
+	// How far the sun follows the game's light and not its disc: 0 at sunrise, sunset and night, 1 from a quarter of an hour into the day.
 	float SunlightShare(const DayTimes& times);
 
 	// 0 while the sun is up, 1 from an hour after sunset to an hour before sunrise.

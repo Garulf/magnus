@@ -59,16 +59,16 @@ TEST_CASE("the sun shines from where the game's sunlight comes from by day and p
 	CHECK(dawn.x == doctest::Approx(1.0f));
 }
 
-TEST_CASE("the sun leaves the horizon with its disc and reaches the sunlight's place within the hour")
+TEST_CASE("the sun leaves the horizon with its disc and reaches the sunlight's place within a quarter of an hour")
 {
 	const GameSun sun{ .disc = { 1, 0, 0 }, .light = { 0, 0, 1 } };
 	CHECK(SunlightShare({ 7.0f, 7.0f, 19.0f }) == doctest::Approx(0.0f));
-	CHECK(SunlightShare({ 7.5f, 7.0f, 19.0f }) == doctest::Approx(0.5f));
+	CHECK(SunlightShare({ 7.125f, 7.0f, 19.0f }) == doctest::Approx(0.5f));
 	CHECK(SunlightShare({ 12.0f, 7.0f, 19.0f }) == doctest::Approx(1.0f));
-	CHECK(SunlightShare({ 18.75f, 7.0f, 19.0f }) == doctest::Approx(0.25f));
+	CHECK(SunlightShare({ 18.9375f, 7.0f, 19.0f }) == doctest::Approx(0.25f));
 	CHECK(SunlightShare({ 2.0f, 7.0f, 19.0f }) == doctest::Approx(0.0f));
 
-	const Vec3 early = DirectionToSun(sun, { 7.5f, 7.0f, 19.0f });
+	const Vec3 early = DirectionToSun(sun, { 7.125f, 7.0f, 19.0f });
 	CHECK(early.x == doctest::Approx(early.z));
 }
 

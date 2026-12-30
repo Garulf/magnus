@@ -33,13 +33,15 @@ TEST_CASE("weather without fog gives no haze")
 	CHECK_FALSE(MatchFog({ .start = 0.0f, .end = std::numeric_limits<float>::infinity() }));
 }
 
-TEST_CASE("the fog's tint is its colour at full brightness")
+TEST_CASE("the fog's tint leaves out the blue that the sky adds")
 {
+	const Vec3 grey = FogTint({ 0.4f, 0.4f, 0.4f });
+	CHECK(grey.x == doctest::Approx(1.0f));
+	CHECK(grey.y == doctest::Approx(0.5f / 0.72f));
+	CHECK(grey.z == doctest::Approx(0.5f));
+
 	const Vec3 golden = FogTint({ 0.4f, 0.3f, 0.2f });
-	const Vec3 darker = FogTint({ 0.2f, 0.15f, 0.1f });
 	CHECK(golden.x == doctest::Approx(1.0f));
-	CHECK(golden.y < 1.0f);
-	CHECK(golden.z < golden.y);
-	CHECK(darker.x == doctest::Approx(1.0f));
+	CHECK(golden.z < grey.z);
 	CHECK(FogTint({}) == Vec3{ 1, 1, 1 });
 }

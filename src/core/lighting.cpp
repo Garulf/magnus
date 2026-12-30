@@ -49,7 +49,7 @@ namespace magnus
 
 	float SunlightShare(const DayTimes& times)
 	{
-		constexpr float kHoursToFollow = 1.0f;
+		constexpr float kHoursToFollow = 0.25f;
 		return std::clamp(std::min(times.hour - times.sunrise, times.sunset - times.hour) / kHoursToFollow, 0.0f, 1.0f);
 	}
 
