@@ -14,9 +14,8 @@ namespace magnus::tools
 		constexpr std::array kSwitches{
 			LightSwitch{ "no_sun", "rtx.compositePrimaryDirectDiffuse", "False", "True" },
 			LightSwitch{ "no_sun_shine", "rtx.compositePrimaryDirectSpecular", "False", "True" },
-			LightSwitch{ "no_bounce", "rtx.compositePrimaryIndirectDiffuse", "False", "True" },
-			LightSwitch{ "no_bounce_shine", "rtx.compositePrimaryIndirectSpecular", "False", "True" },
 			LightSwitch{ "distant_shadows", "rtx.enableDirectAlphaBlendShadows", "True", "False" },
+			LightSwitch{ "cloud_shadows", "rtx.atmosphere.cloudShadowStrength", "1", "0" },
 			LightSwitch{ "no_fog", "rtx.skyProvider.glowFogMax", "0", "0.85" },
 		};
 	}

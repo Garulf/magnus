@@ -6,18 +6,23 @@
 #include <SKSE/SKSE.h>
 
 #include <RE/B/BSVolumetricLightingRenderData.h>
+#include <RE/B/bhkPickData.h>
+#include <RE/B/bhkWorld.h>
 #include <RE/C/Console.h>
 #include <RE/I/ImageSpaceManager.h>
 #include <RE/L/LoadingMenu.h>
 #include <RE/M/MainMenu.h>
 #include <RE/M/MessageBoxMenu.h>
 #include <RE/M/Misc.h>
+#include <RE/N/NiDirectionalLight.h>
 #include <RE/P/PlayerCamera.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/P/ProcessLists.h>
 #include <RE/R/Renderer.h>
 #include <RE/S/Setting.h>
 #include <RE/S/Sky.h>
+#include <RE/S/Sun.h>
+#include <RE/T/TES.h>
 #include <RE/T/TESObjectCELL.h>
 #include <RE/T/TESWeather.h>
 #include <RE/U/UI.h>
@@ -181,6 +186,40 @@ namespace
 				image.cinematic.saturation, image.cinematic.brightness, image.cinematic.contrast, image.tint.color.red, image.tint.color.green,
 				image.tint.color.blue, image.tint.amount, image.hdr.eyeAdaptStrength, image.hdr.white, image.hdr.sunlightScale, image.hdr.skyScale);
 		}
+	}
+
+	// Names what stands between the sun and a place, as far as the game knows its shape.
+	void LogSunBlocker(const char* place, RE::NiPoint3 from)
+	{
+		constexpr float kReach = 60'000.0f;
+		const auto*     sky = RE::Sky::GetSingleton();
+		auto*           land = RE::TES::GetSingleton();
+		if (!land || !sky || !sky->sun || !sky->sun->light)
+			return;
+		const auto toSun = sky->sun->light->GetDirectionalLightRuntimeData().worldDir * -1.0f;
+		const auto to = from + toSun * kReach;
+		const auto scale = RE::bhkWorld::GetWorldScale();
+
+		RE::bhkPickData pick;
+		pick.rayInput.from = RE::hkVector4(from * scale);
+		pick.rayInput.to = RE::hkVector4(to * scale);
+		pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+		const auto* object = land->Pick(pick);
+		if (!pick.rayOutput.HasHit()) {
+			spdlog::info("sun over {}: free", place);
+			return;
+		}
+		const auto* owner = object ? object->GetUserData() : nullptr;
+		spdlog::info("sun over {}: '{}' of {:x} stands {:.0f} away", place, object ? object->name.c_str() : "?", owner ? owner->GetFormID() : 0,
+			pick.rayOutput.hitFraction * kReach);
+	}
+
+	void LogSunBlockers()
+	{
+		const auto eyes = RE::PlayerCharacter::GetSingleton()->GetPosition() + RE::NiPoint3{ 0.0f, 0.0f, 180.0f };
+		LogSunBlocker("the player", eyes);
+		LogSunBlocker("the road ahead", eyes + RE::NiPoint3{ -800.0f, 0.0f, 0.0f });
+		LogSunBlocker("the road behind", eyes + RE::NiPoint3{ 800.0f, 0.0f, 0.0f });
 	}
 
 	bool InWorld()
@@ -388,6 +427,8 @@ namespace
 			}
 			LogFrameTimes();
 			LogGameLight();
+			if (stops_[stop_].study)
+				SKSE::GetTaskInterface()->AddTask(LogSunBlockers);
 			spdlog::info("{}: mean brightness {:.1f}", stops_[stop_].name, Save(swapChain, stops_[stop_].name));
 			if (traced_ && stops_[stop_].study)
 				BeginStudy(swapChain);
