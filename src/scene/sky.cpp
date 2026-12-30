@@ -69,6 +69,17 @@ namespace magnus
 			return sky.sun && sky.sun->light ? game::ToVec3(sky.sun->light->GetLightRuntimeData().diffuse) : Vec3{};
 		}
 
+		// The game lights shade from six sides. The older single colour of a weather can be of quite another hue.
+		Vec3 LightOfShade(const RE::Sky& sky)
+		{
+			Vec3 sum;
+			for (const auto& axis : sky.directionalAmbientColors) {
+				for (const auto& side : axis)
+					sum = sum + game::ToVec3(side);
+			}
+			return sum * (1.0f / 6.0f);
+		}
+
 		Vec3 SunbeamsOf(const RE::Sky& sky)
 		{
 			if (!ShowsSunbeams())
@@ -129,7 +140,7 @@ namespace magnus
 				PaintSky(*sky, sunbeams, night);
 				Expose(std::lerp(settings_.dayExposure, settings_.nightExposure, night));
 				const float sunInShade = sun_ ? SunInShade(sun_->elevationDegrees) * (1.0f - night) : 0.0f;
-				ColorShade(TintOf(game::ToVec3(sky->skyColor[RE::TESWeather::ColorTypes::kAmbient]) + LightOfSun(*sky) * sunInShade), 1.0f);
+				ColorShade(TintOf(LightOfShade(*sky) + LightOfSun(*sky) * sunInShade), 1.0f);
 			}
 		}
 	}

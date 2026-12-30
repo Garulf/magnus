@@ -28,3 +28,6 @@ rtx.hostCalibration.emissiveBlendDisplayLevel = 1
 rtx.autoExposure.halo.excludeGlowBeforeSurfaces = True
 rtx.hostImport.enableMaterialDielectricSpecular = True
 rtx.hostImport.enableDielectricSpecularDirectOnly = True
+
+# Shade in Skyrim stays readable. The sky's own light lifts it here, in place of the game's even ambient light.
+rtx.atmosphere.skyIndirectRadianceScale = 1.6
