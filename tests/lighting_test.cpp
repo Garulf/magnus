@@ -139,6 +139,17 @@ TEST_CASE("only a low sun reaches into the shade")
 	CHECK(SunInShade(-5.0f) == 0.0f);
 }
 
+TEST_CASE("snow on branches tells by the blue in their picture")
+{
+	const Vec3 snowyFir{ 52, 55, 47 };
+	const Vec3 greenFir{ 50, 51, 32 };
+	const Vec3 aspen{ 92, 83, 63 };
+	CHECK(IsSnowy(snowyFir));
+	CHECK_FALSE(IsSnowy(greenFir));
+	CHECK_FALSE(IsSnowy(aspen));
+	CHECK_FALSE(IsSnowy({}));
+}
+
 TEST_CASE("what lies beyond the game's shadows lets the sun pass, without flickering at the limit")
 {
 	CHECK(ShadesTheSun(-100.0f, 8000.0f, false));

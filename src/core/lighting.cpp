@@ -142,6 +142,12 @@ namespace magnus
 		return kMost * reach * reach * reach * reach;
 	}
 
+	bool IsSnowy(Vec3 meanColor)
+	{
+		constexpr float kBlueOfSnow = 0.8f;
+		return meanColor.y > 0.0f && meanColor.z >= meanColor.y * kBlueOfSnow;
+	}
+
 	bool ShadesTheSun(float distance, float limit, bool didBefore)
 	{
 		constexpr float kSlack = 0.05f;

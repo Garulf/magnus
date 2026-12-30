@@ -534,6 +534,19 @@ void main(uint3 id : SV_DispatchThreadID)
 		});
 	}
 
+	TextureBaker::Texel TextureBaker::MeanOf(ID3D11ShaderResourceView& picture)
+	{
+		const auto description = DescribePicture(picture);
+		if (!description)
+			return {};
+		ComPtr<ID3D11Device> device;
+		picture.GetDevice(&device);
+		const UINT smallest = description->MipLevels - 1;
+		const Job  job{ palette_, { &picture, nullptr, nullptr }, SizeAt(description->Width, smallest), SizeAt(description->Height, smallest), 1 };
+		const auto mean = Run(*device.Get(), job, [&](UINT) { return PaletteInput{ 1.0f, smallest, false, false, 1, job.height, {} }; });
+		return mean ? SmallestTexel(*mean.Get()) : Texel{};
+	}
+
 	TextureBaker::Texel TextureBaker::SmallestTexel(ID3D11Texture2D& picture)
 	{
 		ComPtr<ID3D11Device>        device;

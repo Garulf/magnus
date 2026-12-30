@@ -73,9 +73,10 @@ namespace magnus
 		// The game's pictures of skin hold directions in the space of the whole body. The runtime wants them beside the
 		// smooth surface, so the body is unfolded over its picture.
 		Picture BakeRelief(ID3D11ShaderResourceView& directions, const Body& body);
-		// The one texel or few that a whole picture shrinks to, for the log: waits for the graphics card.
+		// The one texel or few that a whole picture shrinks to: waits for the graphics card.
 		using Texel = std::array<std::uint8_t, 4>;
 		Texel SmallestTexel(ID3D11Texture2D& picture);
+		Texel MeanOf(ID3D11ShaderResourceView& picture);
 
 		Picture BakeValues(ID3D11ShaderResourceView& picture, const Ramp& ramp);
 

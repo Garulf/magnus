@@ -34,6 +34,9 @@ namespace magnus
 		// The game's soil mirrors nothing, but the runtime gives layered ground a reflectivity of its own.
 		constexpr float kSoilOpenness = 0.05f;
 
+		// The game may show a picture before it is filled.
+		constexpr std::uint64_t kFramesToFill = 120;
+
 		constexpr std::uint32_t kRed = 0;
 		constexpr std::uint32_t kAlpha = 3;
 
@@ -493,9 +496,25 @@ namespace magnus
 			after[0], after[1], after[2], after[3], before[0], before[1], before[2], before[3]);
 	}
 
+	bool MaterialLibrary::IsSnowyTree(const RE::BSLightingShaderProperty& property)
+	{
+		if (!IsLeaf(property) || !property.flags.any(Flag::kTreeAnim))
+			return false;
+		const auto& picture = static_cast<const RE::BSLightingShaderMaterialBase*>(property.material)->diffuseTexture;
+		auto*       view = game::ViewOf(picture.get());
+		if (!view)
+			return false;
+		auto& branches = branches_.try_emplace(picture.get(), Branches{ picture, frame_ }).first->second;
+		if (!branches.snowy && frame_ - branches.firstSeen >= kFramesToFill) {
+			const auto mean = baker_.MeanOf(*view);
+			branches.snowy = IsSnowy({ static_cast<float>(mean[0]), static_cast<float>(mean[1]), static_cast<float>(mean[2]) });
+			log::debug("branches of '{}': mean colour ({}, {}, {}), snowy {}", game::NameOf(picture.get()), mean[0], mean[1], mean[2], *branches.snowy);
+		}
+		return branches.snowy.value_or(false);
+	}
+
 	void MaterialLibrary::PaintAgain()
 	{
-		constexpr std::uint64_t kFramesToFill = 120;
 		constexpr int           kMostPerFrame = 4;
 		++frame_;
 		for (int i = 0; i < kMostPerFrame && !fresh_.empty() && frame_ - fresh_.front().paintedAt >= kFramesToFill; ++i) {
@@ -513,6 +532,7 @@ namespace magnus
 
 	void MaterialLibrary::ForgetUnused()
 	{
+		std::erase_if(branches_, [](const auto& entry) { return entry.second.picture->GetRefCount() == 1; });
 		std::erase_if(materials_, [](const auto& entry) { return entry.second.expired(); });
 		std::erase_if(textures_, [](const auto& entry) { return entry.second.expired(); });
 		std::erase_if(sources_, [this](const auto& entry) { return !textures_.contains(entry.first); });

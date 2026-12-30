@@ -61,6 +61,9 @@ namespace magnus
 
 		ParticlePicture ForParticles(const EffectSource& effect);
 
+		// Trees under snow, which the game's light shines through from all sides. False until their picture is loaded.
+		bool IsSnowyTree(const RE::BSLightingShaderProperty& property);
+
 		// Once a frame. Repeats what was painted from the game's textures, which may not have been filled the first time.
 		void PaintAgain();
 		void ForgetUnused();
@@ -77,6 +80,13 @@ namespace magnus
 			std::uint64_t          paintedAt;
 			Sources                sources;
 			Painter                paint;
+		};
+
+		struct Branches
+		{
+			RE::NiPointer<RE::NiSourceTexture> picture;
+			std::uint64_t                      firstSeen{ 0 };
+			std::optional<bool>                snowy{};
 		};
 
 		void        ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh);
@@ -103,6 +113,7 @@ namespace magnus
 		std::unordered_map<std::uint64_t, std::weak_ptr<Material>> materials_;
 		std::unordered_map<std::uint64_t, Sources>                 sources_;
 		std::deque<Fresh>                                          fresh_;
+		std::unordered_map<const RE::NiSourceTexture*, Branches>   branches_;
 		std::uint64_t                                              frame_{ 0 };
 	};
 
