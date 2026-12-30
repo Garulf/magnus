@@ -11,6 +11,7 @@
 #include <RE/M/MessageBoxMenu.h>
 #include <RE/P/PlayerCamera.h>
 #include <RE/P/PlayerCharacter.h>
+#include <RE/P/ProcessLists.h>
 #include <RE/R/Renderer.h>
 #include <RE/T/TESObjectCELL.h>
 #include <RE/U/UI.h>
@@ -63,6 +64,8 @@ namespace
 		// Films while the player turns once around.
 		std::chrono::seconds     film{ 0s };
 		bool                     drawn{ false };
+		// Stands in front of the nearest person and looks at them, without turning.
+		bool                     meet{ false };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
@@ -73,7 +76,8 @@ namespace
 		{ "village_third_person", "", {}, 8s, true, 10s },
 		{ "village_night", "", { "set gamehour to 0" }, 12s, false, 10s },
 		// A steel sword and a torch, by day.
-		{ "village_hands", "", { "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true },
+		{ "village_people", "", { "set gamehour to 12", "tai" }, 10s, false, 10s, false, true },
+		{ "village_hands", "", { "tai", "set gamehour to 12", "player.additem 13989 1", "player.additem 1d4ec 1", "player.equipitem 13989", "player.equipitem 1d4ec" }, 10s, false, 10s, true },
 	};
 	const std::vector<Stop> kInn{
 		{ "inn", "coc WhiterunBanneredMare", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
@@ -101,6 +105,31 @@ namespace
 	{
 		auto* ui = RE::UI::GetSingleton();
 		return ui && ui->IsMenuOpen(name);
+	}
+
+	void StandBeforeNearestPerson()
+	{
+		constexpr float kSteps = 90.0f;
+		auto*           player = RE::PlayerCharacter::GetSingleton();
+		RE::Actor*      nearest = nullptr;
+		for (const auto& handle : RE::ProcessLists::GetSingleton()->highActorHandles) {
+			const auto actor = handle.get();
+			if (!actor || actor.get() == player || actor->IsDead() || !actor->Get3D() || !actor->HasKeywordString("ActorTypeNPC"))
+				continue;
+			const auto away = [player](const RE::Actor& other) { return other.GetPosition().GetDistance(player->GetPosition()); };
+			if (!nearest || away(*actor) < away(*nearest))
+				nearest = actor.get();
+		}
+		if (!nearest) {
+			spdlog::warn("nobody is near");
+			return;
+		}
+		const float heading = nearest->data.angle.z;
+		const auto  position = nearest->GetPosition() + RE::NiPoint3{ std::sin(heading) * kSteps, std::cos(heading) * kSteps, 0.0f };
+		player->SetPosition(position, true);
+		player->data.angle.z = std::fmod(heading + std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
+		player->data.angle.x = 0.0f;
+		spdlog::info("standing before {}", nearest->GetDisplayFullName());
 	}
 
 	bool InWorld()
@@ -265,6 +294,8 @@ namespace
 				auto* camera = RE::PlayerCamera::GetSingleton();
 				thirdPerson ? camera->ForceThirdPerson() : camera->ForceFirstPerson();
 			});
+			if (stop.meet)
+				SKSE::GetTaskInterface()->AddTask(StandBeforeNearestPerson);
 			drawn_ = !stop.drawn;
 			Enter(Phase::kSettle);
 		}
@@ -324,6 +355,8 @@ namespace
 			Microsoft::WRL::ComPtr<ID3D11Texture2D> buffer;
 			if (progress < 1.0f && SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer)))) {
 				recorder_->Add(buffer.Get());
+				if (stops_[stop_].meet)
+					return;
 				RE::PlayerCharacter::GetSingleton()->data.angle.z =
 					std::fmod(firstHeading_ + progress * 2.0f * std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
 				return;
