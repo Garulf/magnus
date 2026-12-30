@@ -26,6 +26,16 @@ namespace magnus
 		constexpr std::uint32_t kRed = 0;
 		constexpr std::uint32_t kAlpha = 3;
 
+		std::uint64_t IdentityOf(const RE::NiSourceTexture* picture)
+		{
+			return MixHash(reinterpret_cast<std::uintptr_t>(picture), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
+		}
+
+		RE::NiPointer<RE::NiSourceTexture> Keep(const RE::NiSourceTexture* picture)
+		{
+			return RE::NiPointer{ const_cast<RE::NiSourceTexture*>(picture) };
+		}
+
 		float EmissiveStrength(const RE::BSLightingShaderProperty& property)
 		{
 			// The game takes the first flag away from windows, which glow with the weather.
@@ -58,8 +68,7 @@ namespace magnus
 	{
 		if (material.GetFeature() == Feature::kFaceGen) {
 			const auto& face = static_cast<const RE::BSLightingShaderMaterialFacegen&>(material);
-			return MixHash(reinterpret_cast<std::uintptr_t>(game::TextureOf(face.tintTexture.get())),
-				reinterpret_cast<std::uintptr_t>(game::TextureOf(face.detailTexture.get())));
+			return MixHash(IdentityOf(face.tintTexture.get()), IdentityOf(face.detailTexture.get()));
 		}
 		const auto tint = game::ToVec3(static_cast<const RE::BSLightingShaderMaterialFacegenTint&>(material).tintColor);
 		return HashBytes(&tint, sizeof(tint));
@@ -154,26 +163,30 @@ namespace magnus
 	TextureRef MaterialLibrary::ImportSkin(const RE::BSLightingShaderMaterialBase& material)
 	{
 		const auto* plain = material.diffuseTexture.get();
-		auto*       skin = game::ViewOf(plain);
-		if (!skin)
+		if (!game::ViewOf(plain))
 			return Import(plain, TextureUse::kColor);
 
-		const auto key = MixHash(MixHash(HashText("skin"), reinterpret_cast<std::uintptr_t>(game::TextureOf(plain))), SkinToneHash(material));
+		const auto key = MixHash(MixHash(HashText("skin"), IdentityOf(plain)), SkinToneHash(material));
 		if (auto shared = textures_[key].lock())
 			return shared;
 
-		TextureBaker::SkinTone tone;
+		const RE::NiSourceTexture* paint = nullptr;
+		const RE::NiSourceTexture* detail = nullptr;
+		Vec3                       tint{ 1.0f, 1.0f, 1.0f };
 		if (material.GetFeature() == Feature::kFaceGen) {
 			const auto& face = static_cast<const RE::BSLightingShaderMaterialFacegen&>(material);
-			tone.paint = game::ViewOf(face.tintTexture.get());
-			tone.detail = game::ViewOf(face.detailTexture.get());
+			paint = face.tintTexture.get();
+			detail = face.detailTexture.get();
 		} else {
-			tone.tint = game::ToVec3(static_cast<const RE::BSLightingShaderMaterialFacegenTint&>(material).tintColor);
+			tint = game::ToVec3(static_cast<const RE::BSLightingShaderMaterialFacegenTint&>(material).tintColor);
 		}
-		log::debug("skin '{}': tint ({:.2f}, {:.2f}, {:.2f}), paint {}, detail {}", game::NameOf(plain), tone.tint.x, tone.tint.y, tone.tint.z,
-			tone.paint != nullptr, tone.detail != nullptr);
-		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { skin, tone.paint, tone.detail },
-			[this, skin, tone] { return baker_.BakeSkin(*skin, tone); });
+		log::debug("skin '{}': tint ({:.2f}, {:.2f}, {:.2f}), paint {}, detail {}", game::NameOf(plain), tint.x, tint.y, tint.z,
+			game::ViewOf(paint) != nullptr, game::ViewOf(detail) != nullptr);
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { Keep(plain), Keep(paint), Keep(detail) },
+			[this, plain, paint, detail, tint]() -> TextureBaker::Picture {
+				auto* view = game::ViewOf(plain);
+				return view ? baker_.BakeSkin(*view, { tint, game::ViewOf(paint), game::ViewOf(detail) }) : nullptr;
+			});
 		return painted ? painted : Import(plain, TextureUse::kColor);
 	}
 
@@ -207,34 +220,40 @@ namespace magnus
 
 	TextureRef MaterialLibrary::ImportValues(const RE::NiSourceTexture* picture, const TextureBaker::Ramp& ramp)
 	{
-		auto* view = game::ViewOf(picture);
-		if (!view)
+		if (!game::ViewOf(picture))
 			return nullptr;
-		auto key = MixHash(HashText("values"), reinterpret_cast<std::uintptr_t>(game::TextureOf(picture)));
+		auto key = MixHash(HashText("values"), IdentityOf(picture));
 		key = MixHash(key, std::uint64_t{ std::bit_cast<std::uint32_t>(ramp.white) } << 32 | std::bit_cast<std::uint32_t>(ramp.black));
 		key = MixHash(key, ramp.channel);
 		if (auto shared = textures_[key].lock())
 			return shared;
-		return ImportPainted(key, TextureUse::kValues, 0, { view }, [this, view, ramp] { return baker_.BakeValues(*view, ramp); });
+		return ImportPainted(key, TextureUse::kValues, 0, { Keep(picture) }, [this, picture, ramp]() -> TextureBaker::Picture {
+			auto* view = game::ViewOf(picture);
+			return view ? baker_.BakeValues(*view, ramp) : nullptr;
+		});
 	}
 
 	TextureRef MaterialLibrary::ImportThroughPalette(const EffectSource& effect, float row, std::uint32_t bands)
 	{
-		auto* mask = game::ViewOf(effect.Picture());
-		auto* palette = game::ViewOf(effect.Palette());
-		if (!mask || !palette)
-			return Import(effect.Picture(), TextureUse::kColor);
+		const auto* mask = effect.Picture();
+		const auto* palette = effect.Palette();
+		if (!game::ViewOf(mask) || !game::ViewOf(palette))
+			return Import(mask, TextureUse::kColor);
 
 		const TextureBaker::Lookup lookup{ row, bands, effect.Has(Flag::kGrayscaleToPaletteColor), effect.Has(Flag::kGrayscaleToPaletteAlpha) };
-		auto key = MixHash(reinterpret_cast<std::uintptr_t>(game::TextureOf(effect.Picture())), reinterpret_cast<std::uintptr_t>(game::TextureOf(effect.Palette())));
+		auto key = MixHash(IdentityOf(mask), IdentityOf(palette));
 		key = MixHash(key, std::bit_cast<std::uint32_t>(row));
 		key = MixHash(key, (lookup.color ? 1u : 0u) | (lookup.opacity ? 2u : 0u) | std::uint64_t{ bands } << 2);
 		if (auto shared = textures_[key].lock())
 			return shared;
 
-		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { mask, palette },
-			[this, mask, palette, lookup] { return baker_.BakePalette(*mask, *palette, lookup); });
-		return painted ? painted : Import(effect.Picture(), TextureUse::kColor);
+		auto painted = ImportPainted(key, TextureUse::kColor, static_cast<std::uint32_t>(settings_.maxTextureSize), { Keep(mask), Keep(palette) },
+			[this, mask, palette, lookup]() -> TextureBaker::Picture {
+				auto* maskView = game::ViewOf(mask);
+				auto* paletteView = game::ViewOf(palette);
+				return maskView && paletteView ? baker_.BakePalette(*maskView, *paletteView, lookup) : nullptr;
+			});
+		return painted ? painted : Import(mask, TextureUse::kColor);
 	}
 
 	MaterialRef MaterialLibrary::ForEffect(const EffectSource& effect, float vertexRed)
@@ -291,11 +310,13 @@ namespace magnus
 
 	void MaterialLibrary::ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh)
 	{
-		auto&      source = *fresh.sources.front().Get();
-		const auto copy = baker_.BakePalette(source, source, {});
+		const auto* picture = fresh.sources.front().get();
+		auto*       source = game::ViewOf(picture);
+		const auto  copy = source ? baker_.BakePalette(*source, *source, {}) : nullptr;
 		const auto after = baker_.SmallestTexel(painted);
 		const auto before = copy ? baker_.SmallestTexel(*copy.Get()) : TextureBaker::Texel{};
-		log::debug("painted {}: smallest level ({}, {}, {}, {}) from ({}, {}, {}, {})", fresh.use == TextureUse::kColor ? "colours" : "values",
+		log::debug("painted {} of '{}' at {}: smallest level ({}, {}, {}, {}) from ({}, {}, {}, {})",
+			fresh.use == TextureUse::kColor ? "colours" : "values", game::NameOf(picture), static_cast<const void*>(source),
 			after[0], after[1], after[2], after[3], before[0], before[1], before[2], before[3]);
 	}
 

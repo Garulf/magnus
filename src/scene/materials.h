@@ -46,7 +46,7 @@ namespace magnus
 		void ForgetUnused();
 
 	private:
-		using Sources = std::vector<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>>;
+		using Sources = std::vector<RE::NiPointer<RE::NiSourceTexture>>;
 		using Painter = std::function<TextureBaker::Picture()>;
 
 		struct Fresh
@@ -62,6 +62,7 @@ namespace magnus
 		void        ReportPainting(ID3D11Texture2D& painted, const Fresh& fresh);
 		TextureRef  Import(const RE::NiSourceTexture* texture, TextureUse use);
 		// The sources live as long as the texture, so that their addresses in its key name nothing else meanwhile.
+		// The game may give a picture a new view at any time, so painters ask for it each time.
 		TextureRef  ImportPainted(std::uint64_t key, TextureUse use, std::uint32_t maxSize, Sources sources, Painter paint);
 		Covering    ImportGround(const RE::BSLightingShaderMaterialLandscape& material, std::size_t layer);
 		TextureRef  ImportSkin(const RE::BSLightingShaderMaterialBase& material);
