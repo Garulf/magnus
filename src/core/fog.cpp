@@ -44,7 +44,7 @@ namespace magnus
 	{
 		constexpr float kDarkest = 0.05f;
 		// The game shows its sky at about half of the colours it paints it with.
-		constexpr float kShown = 0.26f;
+		constexpr float kShown = 0.36f;
 		constexpr float kUnlimited = 16.0f;
 		const Vec3      linear = ToLinear(brightestSkyColor);
 		const float     brightest = std::max({ linear.x, linear.y, linear.z });

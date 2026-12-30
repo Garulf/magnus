@@ -210,7 +210,7 @@ namespace magnus
 		ShowOption(prefix + "StartMeters", std::format("{:.0f}", fog->start));
 		ShowOption(prefix + "EndMeters", std::format("{:.0f}", fog->end));
 		ShowOption(prefix + "Power", std::format("{:.2f}", fog->power));
-		ShowOption(prefix + "DisplayLevel", std::format("{:.2f}", glow.level));
+		ShowOption(prefix + "DisplayLevel", std::format("{:.2f}", glow.level * kHazeGain));
 		ShowOption(prefix + "CutAtMax", "True");
 		ShowOption(prefix + "DisplayBlend", "True");
 		ShowOption(prefix + "Max", std::format("{:.2f}", fog->max));

@@ -37,6 +37,9 @@ namespace magnus
 		float             level{ 1.0f };
 	};
 
+	// Brighter than the colours themselves, as far as the game's haze is in the exposed picture.
+	inline constexpr float kHazeGain = 1.4f;
+
 	// Of display colours. The level is in linear light.
 	Glow SplitGlow(std::vector<Vec3> colors);
 
