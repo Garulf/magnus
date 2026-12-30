@@ -274,6 +274,7 @@ namespace magnus
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(roughness));
 		hash = HashBytes(&reflectivity, sizeof(reflectivity), hash);
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(litShare));
+		hash = MixHash(hash, std::bit_cast<std::uint32_t>(leafLight));
 		hash = MixHash(hash, std::bit_cast<std::uint32_t>(openness));
 		if (water)
 			hash = HashBytes(&*water, sizeof(*water), hash);
@@ -433,12 +434,26 @@ namespace magnus
 		opaque.roughnessConstant = description.roughness;
 		opaque.useDrawCallAlphaState = true;
 
-		const float                              litTint = ToDisplay(description.litShare);
+		// A leaf shares its colour between its two sides. Brightened, its lit side stays as it was.
+		const float                              litTint = ToDisplay(description.litShare * (1.0f + description.leafLight));
 		remixapi_MaterialInfoOpaqueAlbedoTintEXT lit{};
 		lit.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_ALBEDO_TINT_EXT;
 		lit.albedoTint = { litTint, litTint, litTint };
-		if (description.litShare < 1.0f)
+		if (litTint != 1.0f)
 			opaque.pNext = &lit;
+
+		constexpr float                          kThinWall = 0.01f;
+		const float                              passedOn = description.leafLight / (1.0f + description.leafLight);
+		remixapi_MaterialInfoOpaqueSubsurfaceEXT leaf{};
+		leaf.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_SUBSURFACE_EXT;
+		leaf.pNext = opaque.pNext;
+		leaf.subsurfaceTransmittanceTexture = leaf.subsurfaceThicknessTexture = leaf.subsurfaceRadiusTexture = L"";
+		leaf.subsurfaceSingleScatteringAlbedoTexture = pathOf(description.albedo);
+		leaf.subsurfaceTransmittanceColor = { 1.0f, 1.0f, 1.0f };
+		leaf.subsurfaceMeasurementDistance = kThinWall;
+		leaf.subsurfaceSingleScatteringAlbedo = { passedOn, passedOn, passedOn };
+		if (description.leafLight > 0.0f)
+			opaque.pNext = &leaf;
 
 		remixapi_MaterialInfoDielectricSpecularEXT mirror{};
 		mirror.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_DIELECTRIC_SPECULAR_EXT;

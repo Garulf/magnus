@@ -30,6 +30,7 @@ namespace magnus
 		float metal{ 1.0f };
 		float glow{ 0.125f };
 		float windowGlow{ 0.002f };
+		float leafLight{ 1.0f };
 		int   maxTextureSize{ 2048 };
 
 		bool  lights{ true };

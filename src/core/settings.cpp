@@ -80,6 +80,7 @@ namespace magnus
 			{ "materials.metal", Bind(settings.metal, 0.0f, 4.0f) },
 			{ "materials.glow", Bind(settings.glow, 0.0f, 100.0f) },
 			{ "materials.windowglow", Bind(settings.windowGlow, 0.0f, 100.0f) },
+			{ "materials.leaflight", Bind(settings.leafLight, 0.0f, 3.0f) },
 			{ "materials.maxtexturesize", Bind(settings.maxTextureSize, 0, 16384) },
 			{ "lights.enabled", Bind(settings.lights) },
 			{ "lights.intensity", Bind(settings.lightIntensity, 0.0f, 1000.0f) },

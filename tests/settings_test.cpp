@@ -38,6 +38,7 @@ TEST_CASE("numbers are held to their range")
 	CHECK(ParseSettings("[Picture]\nInteriorExposure=-20").interiorExposure == -8.0f);
 	CHECK_FALSE(ParseSettings("[General]\nSkipGameWorld=0").skipGameWorld);
 	CHECK(ParseSettings("[Materials]\nWindowGlow=0.5").windowGlow == 0.5f);
+	CHECK(ParseSettings("[Materials]\nLeafLight=0").leafLight == 0.0f);
 	CHECK(ParseSettings("[Materials]\nMetal=9").metal == 4.0f);
 	CHECK(ParseSettings("[Scene]\nGrassWind=0").grassWind == 0.0f);
 	CHECK(ParseSettings("[Scene]\nTreeWind=0.5").treeWind == 0.5f);

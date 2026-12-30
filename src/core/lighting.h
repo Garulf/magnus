@@ -79,6 +79,10 @@ namespace magnus
 	// How bright the game shows grass beside ground of the same colour, from 0 to 1 for red, green and blue.
 	Vec3 GrassShare(const MeadowLight& light);
 
+	// How brightly the game shows a leaf that is lit from behind, beside one lit from the front. Its soft light reaches
+	// around a leaf by the roll-off of its material.
+	float LightThroughLeaves(float rollOff);
+
 	// Whether something this far away keeps the sun off the land. The game draws shadows up to a limit only. Something that
 	// moves back and forth across it does not flicker.
 	bool ShadesTheSun(float distance, float limit, bool didBefore);

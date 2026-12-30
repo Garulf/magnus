@@ -67,6 +67,11 @@ namespace magnus
 		return property.flags.any(Flag::kProjectedUV) && !property.flags.any(Flag::kSkinned);
 	}
 
+	bool IsLeaf(const RE::BSLightingShaderProperty& property)
+	{
+		return property.flags.any(Flag::kSoftLighting) && property.flags.any(Flag::kTwoSided) && !property.flags.any(Flag::kSkinned);
+	}
+
 	std::optional<LaidOn> LaidOnOf(const RE::BSGeometry& shape)
 	{
 		static const REL::Relocation<const RE::NiRTTI*> lighting{ RE::NiRTTI_BSLightingShaderProperty };
@@ -197,13 +202,15 @@ namespace magnus
 			description.settled = ImportSettled(property);
 		else if (laidOn)
 			description.settled = ImportSettled(*laidOn);
+		if (description.settled)
+			description.settled->roughness = settings_.roughness;
+		if (IsLeaf(property))
+			description.leafLight = LightThroughLeaves(material.subSurfaceLightRolloff) * settings_.leafLight;
 		description.clampU = !(material.textureClampMode & kRepeatU);
 		description.clampV = !(material.textureClampMode & kRepeatV);
 
 		if (const float strength = EmissiveStrength(property); strength > 0.0f) {
 			const bool glowMap = material.GetFeature() == Feature::kGlowMap;
-		if (description.settled)
-			description.settled->roughness = settings_.roughness;
 			description.emissive = glowMap ?
 				Import(static_cast<const RE::BSLightingShaderMaterialGlowmap&>(material).glowTexture.get(), TextureUse::kColor) :
 				description.albedo;

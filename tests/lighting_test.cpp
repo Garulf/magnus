@@ -164,3 +164,11 @@ TEST_CASE("grass is never brighter than the ground, and not dark without a light
 	CHECK(GrassShare({}).y == 1.0f);
 	CHECK(GrassShare({ .sun = { 1, 1, 1 }, .sunGainElsewhere = std::numeric_limits<float>::quiet_NaN(), .sunHeight = 1.0f }).y == 1.0f);
 }
+
+TEST_CASE("light shines through firs, but hardly through bark")
+{
+	CHECK(LightThroughLeaves(8.0f) == doctest::Approx(0.5f).epsilon(0.05));
+	CHECK(LightThroughLeaves(0.3f) < 0.01f);
+	CHECK(LightThroughLeaves(-1.0f) == 0.0f);
+	CHECK(LightThroughLeaves(std::numeric_limits<float>::infinity()) == 0.0f);
+}

@@ -104,6 +104,8 @@ namespace magnus
 		float      openness{ 1.0f };
 		// How much of the albedo the scene's light falls on. An effect that only shines has 0.
 		float      litShare{ 1.0f };
+		// How brightly light from behind shows, beside light from the front. Only for thin things such as leaves.
+		float      leafLight{ 0.0f };
 		bool       clampU{ false };
 		bool       clampV{ false };
 		// Makes the material a clear volume with moving waves, which uses only the normal texture.

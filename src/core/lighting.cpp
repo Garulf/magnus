@@ -115,6 +115,16 @@ namespace magnus
 		return { share(onGrass.x, elsewhere.x), share(onGrass.y, elsewhere.y), share(onGrass.z, elsewhere.z) };
 	}
 
+	float LightThroughLeaves(float rollOff)
+	{
+		// For a picture of middling brightness, averaged over all directions of the light.
+		constexpr float kMost = 0.8f;
+		if (!std::isfinite(rollOff) || rollOff <= 0.0f)
+			return 0.0f;
+		const float reach = rollOff / (1.0f + rollOff);
+		return kMost * reach * reach * reach * reach;
+	}
+
 	bool ShadesTheSun(float distance, float limit, bool didBefore)
 	{
 		constexpr float kSlack = 0.05f;
