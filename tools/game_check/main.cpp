@@ -82,6 +82,9 @@ namespace
 		bool                     still{ false };
 		// Also saves pictures of the traced view that each lack one kind of light.
 		bool                     study{ false };
+		// Where the player looks at first, in degrees from north, and how far down.
+		float                    heading{ 180.0f };
+		float                    lowered{ 0.0f };
 	};
 
 	// The game crashes in its own renderer when coc leaves the village, with and without Magnus, so each place gets
@@ -104,6 +107,8 @@ namespace
 	};
 	const std::vector<Stop> kRiver{
 		{ "river", "coc RiverwoodBridge", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
+		// In the air before the rapids above the village.
+		{ "waterfall", "", { "tcl", "player.setpos x 9400", "player.setpos y -51650", "player.setpos z 150" }, 15s, false, 10s, false, false, true, false, 270.0f, 12.0f },
 	};
 	const std::vector<Stop> kSnow{
 		{ "snow", "coc DawnstarExterior01", { "tgm", "set timescale to 1", "set gamehour to 12" }, 15s, false, 15s },
@@ -410,7 +415,10 @@ namespace
 			if (stop.meet)
 				SKSE::GetTaskInterface()->AddTask(StandBeforeNearestPerson);
 			else
-				SKSE::GetTaskInterface()->AddTask([] { RE::PlayerCharacter::GetSingleton()->data.angle = { 0.0f, 0.0f, std::numbers::pi_v<float> }; });
+				SKSE::GetTaskInterface()->AddTask([heading = stop.heading, lowered = stop.lowered] {
+					constexpr float kRadians = std::numbers::pi_v<float> / 180.0f;
+					RE::PlayerCharacter::GetSingleton()->data.angle = { lowered * kRadians, 0.0f, heading * kRadians };
+				});
 			drawn_ = !stop.drawn;
 			Enter(Phase::kSettle);
 		}
