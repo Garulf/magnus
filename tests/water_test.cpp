@@ -36,13 +36,13 @@ TEST_CASE("a river mirrors and glitters as strongly as the game says")
 	CHECK(look.sparklePower == 3521.0f);
 	CHECK(look.scatter.x > 0.0f);
 	CHECK(look.scatter.y > look.scatter.x);
-	CHECK(look.scatter.y < 0.5f);
+	CHECK(look.scatter.y < 0.65f);
 }
 
 TEST_CASE("pale water never throws back more light than it gets")
 {
 	const auto milky = LookOf({ .shallowColor = { 1.0f, 1.0f, 1.0f }, .deepColor = { 0.8f, 0.9f, 1.0f }, .fogDepth = 300.0f });
-	CHECK(milky.scatter.z == doctest::Approx(0.5f));
+	CHECK(milky.scatter.z == doctest::Approx(0.65f));
 	CHECK(milky.scatter.x < milky.scatter.z);
 }
 
